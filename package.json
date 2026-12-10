@@ -15,14 +15,14 @@
     "start:service": "node scripts/dev-service.cjs"
   },
   "dependencies": {
-    "vue": "3.5.43"
+    "vue": "3.5.47"
   },
   "devDependencies": {
-    "@playwright/test": "1.63.0",
-    "@vitejs/plugin-vue": "6.0.9",
-    "typescript": "5.9.3",
-    "vite": "8.3.1",
-    "vue-tsc": "3.3.11"
+    "@playwright/test": "1.66.0",
+    "@vitejs/plugin-vue": "6.1.1",
+    "typescript": "6.0.3",
+    "vite": "8.4.2",
+    "vue-tsc": "3.4.1"
   },
   "engines": {
     "node": ">=20.19.0"

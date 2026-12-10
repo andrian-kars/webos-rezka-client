@@ -9,7 +9,7 @@
     "node": ">=16"
   },
   "dependencies": {
-    "tough-cookie": "4.1.4",
-    "node-html-parser": "6.1.13"
+    "node-html-parser": "7.1.0",
+    "tough-cookie": "6.1.0"
   }
 }
