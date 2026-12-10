@@ -13,12 +13,12 @@ import genreData from './genres.json';
 import { language, languages, serviceText, setLanguage, siteText, t, type Language } from './i18n';
 import type { BookmarkList, CatalogSort, Content, ContinueItem, Details, Episode, Methods, Page, PersonDetails, PersonSummary, PlaybackSource, Preferences, SaveProgress, Status } from './types';
 
-type Route = { name: 'home' | 'search' | 'catalog' | 'details' | 'person' | 'bookmarks' | 'profile'; title: string; category?: string; genre?: string; sort?: CatalogSort; url?: string };
-type Shelf = { id: 'continue' | 'bookmarks' | 'new' | 'popular'; title: string; subtitle: string; items: (Content | ContinueItem)[]; loading: boolean; error: string };
+type Route = { name: 'home' | 'search' | 'catalog' | 'details' | 'person' | 'bookmarks' | 'profile'; title: string; category?: string; genre?: string; sort?: CatalogSort; year?: number; url?: string };
+type Shelf = { id: 'continue' | 'bookmarks' | 'new' | 'popular' | 'watching' | 'soon'; title: string; subtitle: string; items: (Content | ContinueItem)[]; loading: boolean; error: string };
 type RouteSnapshot = { focus: string; scroll: number; rows: number[]; detail?: { summary?: Content; season: number; episode?: number; scheduleSeason?: number; scheduleExpanded: boolean; partsExpanded: boolean } };
 const route = ref<Route>({ name: 'home', title: 'Home' });
 const history: Route[] = [];
-const routeKey = (value: Route, listId = selectedList.value) => `${value.name}:${value.name === 'bookmarks' ? listId : value.name === 'catalog' ? [value.category, value.genre || '', value.sort || 'new'].join('/') : value.url || ''}`;
+const routeKey = (value: Route, listId = selectedList.value) => `${value.name}:${value.name === 'bookmarks' ? listId : value.name === 'catalog' ? [value.category, value.genre || '', value.sort || 'new', value.year || ''].join('/') : value.url || ''}`;
 const snapshots = new Map<string, RouteSnapshot>();
 const cache = new Map<string, Page>();
 const shelfRequests = new Map<Shelf['id'], number>();
@@ -32,7 +32,11 @@ const catalogGenres = computed(() => {
   const genres = slugs.map(value => ({ value, label: t(genreData.names[value as keyof typeof genreData.names]) })).sort((a, b) => a.label.localeCompare(b.label, language.value));
   return [{ value: '', label: t('All genres') }, ...genres];
 });
-const catalogSorts = computed(() => [{ value: 'new', label: t('Recently added') }, { value: 'popular', label: t('Popular') }, { value: 'watching', label: t('Watching now') }, { value: 'soon', label: t('Coming soon') }]);
+const catalogSorts = computed(() => [{ value: 'new', label: t('Recently added') }, { value: 'popular', label: t('Popular') }, { value: 'watching', label: t('Watching now') }, { value: 'soon', label: t('Coming soon') }, { value: 'best', label: t('Best') }]);
+const catalogYears = computed(() => {
+  const current = new Date().getFullYear();
+  return [{ value: 0, label: t('All years') }, ...Array.from({ length: current - 1929 }, (_, index) => ({ value: current - index, label: String(current - index) }))];
+});
 const otherLanguage = computed(() => languages.find(item => item.value !== language.value)!);
 let accountVersion = 0;
 let authRecoveryVersion = -1;
@@ -51,9 +55,11 @@ const shelves = reactive<Shelf[]>([
   { id: 'continue', title: 'Continue watching', subtitle: 'Pick up where you left off', items: [], loading: false, error: '' },
   { id: 'bookmarks', title: 'My bookmarks', subtitle: 'Saved in your account', items: [], loading: false, error: '' },
   { id: 'new', title: 'New', subtitle: 'Recently added to the catalog', items: [], loading: false, error: '' },
-  { id: 'popular', title: 'Popular', subtitle: 'What people are watching now', items: [], loading: false, error: '' }
+  { id: 'popular', title: 'Popular', subtitle: 'The most popular titles', items: [], loading: false, error: '' },
+  { id: 'watching', title: 'Watching now', subtitle: 'What people are watching now', items: [], loading: false, error: '' },
+  { id: 'soon', title: 'Coming soon', subtitle: 'Titles to look forward to', items: [], loading: false, error: '' }
 ]);
-const visibleShelves = computed(() => status.value?.account ? shelves : shelves.filter(shelf => shelf.id === 'new' || shelf.id === 'popular'));
+const visibleShelves = computed(() => status.value?.account ? shelves : shelves.filter(shelf => shelf.id !== 'continue' && shelf.id !== 'bookmarks'));
 const cards = ref<Content[]>([]);
 const page = ref(1);
 const hasMore = ref(false);
@@ -359,8 +365,9 @@ function focusContent() {
   const first = route.value.name === 'catalog' ? scroller.value?.querySelector<HTMLElement>('.error-box button,.poster-grid .poster-card') : null;
   if (first) first.focus({ preventScroll: true }); else focusFirst(scroller.value || document);
 }
-async function filterCatalog(change: { genre?: string; sort?: CatalogSort }) {
+async function filterCatalog(change: { genre?: string; sort?: CatalogSort; year?: number }) {
   const target = { ...route.value, ...change };
+  if (target.sort !== 'best') delete target.year;
   if (routeKey(target) === routeKey(route.value)) return;
   // Replaces the current screen, so Back leaves the catalog instead of undoing each choice.
   route.value = target; snapshots.delete(routeKey(target));
@@ -450,7 +457,7 @@ async function loadShelf(shelf: Shelf, version = requestVersion) {
   shelf.loading = true; shelf.error = '';
   try {
     const options = { signal: screenController.signal };
-    const result = shelf.id === 'continue' ? await api.call('continueWatching', { page: 1 }, options) : shelf.id === 'bookmarks' ? await api.call('bookmarks', { page: 1 }, options) : await api.call('catalog', { sort: shelf.id === 'new' ? 'new' : 'popular', page: 1 }, options);
+    const result = shelf.id === 'continue' ? await api.call('continueWatching', { page: 1 }, options) : shelf.id === 'bookmarks' ? await api.call('bookmarks', { page: 1 }, options) : await api.call('catalog', { sort: shelf.id, page: 1 }, options);
     if (current()) {
       shelf.items = result.items;
       if (shelf.id === 'bookmarks') {
@@ -472,7 +479,7 @@ async function loadCards(more = false, version = requestVersion) {
   const key = routeKey(snapshot, listId);
   try {
     const options = { signal: screenController.signal };
-    const result = snapshot.name === 'search' ? await api.call('search', { query: searchedQuery.value, page: targetPage }, options) : snapshot.name === 'bookmarks' ? await api.call('bookmarks', { listId: listId || undefined, page: targetPage }, options) : await api.call('catalog', { category: snapshot.category, ...(snapshot.genre ? { genre: snapshot.genre } : {}), page: targetPage, sort: snapshot.sort || 'new' }, options);
+    const result = snapshot.name === 'search' ? await api.call('search', { query: searchedQuery.value, page: targetPage }, options) : snapshot.name === 'bookmarks' ? await api.call('bookmarks', { listId: listId || undefined, page: targetPage }, options) : await api.call('catalog', { category: snapshot.category, ...(snapshot.genre ? { genre: snapshot.genre } : {}), page: targetPage, sort: snapshot.sort || 'new', ...(snapshot.year ? { year: snapshot.year } : {}) }, options);
     if (version !== requestVersion) return;
     cards.value = (more ? [...cards.value, ...result.items.filter(item => !cards.value.some(existing => existing.id === item.id))] : result.items).slice(0, 200);
     page.value = result.page; hasMore.value = result.hasMore && cards.value.length < 200;
@@ -830,7 +837,7 @@ onBeforeUnmount(() => {
       <template v-else-if="route.name === 'search' || route.name === 'catalog' || route.name === 'bookmarks'">
         <template v-if="route.name === 'search'"><form class="search-form" @submit.prevent="search(true)"><label class="sr-only" for="search-query">{{ t('Film or series title') }}</label><input id="search-query" v-model="query" name="query" data-nav-id="search-input" data-autofocus :placeholder="t('Film or series title…')" type="search" autocomplete="off" @input="scheduleSearch" @keydown="navigateSearchInput" /><button class="primary" data-nav-id="search-submit" type="submit" @keydown.left="focusSearchElement($event, '#search-query')" @keydown.down="focusSearchElement($event, '.search-history-query,.poster-grid .poster-card')">{{ t('Find') }}</button></form><section v-if="searchHistory.length" class="search-history" role="region" :aria-label="t('Recent searches')"><div class="search-history-heading"><span>{{ t('Recent searches') }}</span><button class="quiet" data-nav-id="search-clear" type="button" @click="clearSearchHistory" @keydown.up="focusSearchElement($event, '[data-nav-id=search-submit]')" @keydown.left="focusSearchElement($event, '.search-history-query:last-child')" @keydown.down="focusSearchElement($event, '.poster-grid .poster-card')">{{ t('Clear') }}</button></div><div class="search-history-items"><button v-for="item in searchHistory" :key="item" class="search-history-query" type="button" @click="repeatSearch(item)" @keydown="navigateSearchHistory">{{ item }}</button></div></section></template>
         <div v-if="route.name === 'bookmarks'" class="bookmarks-toolbar"><TvSelect :label="t('Account list')" :model-value="selectedList" :options="[{ value: '', label: t('All bookmarks') }, ...lists.map(list => ({ value: list.id, label: `${list.name}${list.count === undefined ? '' : ` (${list.count})`}` }))]" @update:model-value="selectedList = String($event)" @change="loadCards(false, beginRequest())" /><p v-if="listsError" class="error-text" role="alert">{{ listsError }}</p></div>
-        <div v-if="route.name === 'catalog'" class="bookmarks-toolbar catalog-toolbar"><TvSelect :label="t('Genre')" :model-value="route.genre || ''" :options="catalogGenres" @change="filterCatalog({ genre: String($event) })" /><TvSelect :label="t('Sort by')" :model-value="route.sort || 'new'" :options="catalogSorts" @change="filterCatalog({ sort: $event as CatalogSort })" /></div>
+        <div v-if="route.name === 'catalog'" class="bookmarks-toolbar catalog-toolbar"><TvSelect :label="t('Genre')" :model-value="route.genre || ''" :options="catalogGenres" @change="filterCatalog({ genre: String($event) })" /><TvSelect :label="t('Sort by')" :model-value="route.sort || 'new'" :options="catalogSorts" @change="filterCatalog({ sort: $event as CatalogSort })" /><TvSelect v-if="route.sort === 'best'" :label="t('Year')" :model-value="route.year || 0" :options="catalogYears" @change="filterCatalog({ year: Number($event) || undefined })" /></div>
         <p v-if="cards.length >= 200" class="muted">{{ t(route.name === 'search' ? 'Showing the first 200 results. Refine your search.' : 'Showing the first 200 items.') }}</p>
         <SkeletonView v-if="loading && !cards.length" kind="grid" /><div v-if="screenError && !cards.length" class="error-box" role="alert"><p>{{ screenError }}</p><button @click="retryCards">{{ t('Retry') }}</button></div><p v-if="!cards.length && !loading && !screenError && (route.name !== 'search' || searchedQuery)" class="empty-message" role="status">{{ t('Nothing found') }}</p><div class="poster-grid" :aria-busy="loading"><PosterCard v-for="item in cards" :key="item.id" :item="item" :context="route.name" @select="openContent" /></div><SkeletonView v-if="loading && cards.length" kind="grid" :count="5" /><div v-if="screenError && cards.length" class="pagination-error" role="alert"><span>{{ screenError }}</span><button @click="retryCards">{{ t('Retry') }}</button></div><span v-if="loading" class="sr-only" role="status">{{ t(cards.length ? 'Loading more…' : 'Loading results…') }}</span>
       </template>

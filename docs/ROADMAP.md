@@ -8,7 +8,7 @@ Each step is one release and is done when it has tests, both languages and a che
 | --- | --- | --- | --- |
 | 0 | Up-to-date packages | Small | Done |
 | 1 | Genres and sorting | Small | Done in 0.3.0 |
-| 2 | Best of the year, and new rows on Home | Small | |
+| 2 | Best of the year, and new rows on Home | Small | Done in 0.4.0 |
 | 3 | Collections | Medium | |
 | 4 | Player settings | Medium | |
 | 5 | Settings screen | Medium | |

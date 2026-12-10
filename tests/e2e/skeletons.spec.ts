@@ -202,7 +202,7 @@ for (const phase of ['loading', 'error']) {
     await expect(page.getByRole('heading', { name: 'Profile', exact: true })).toBeVisible()
     await expect(page.getByLabel('Username or email')).toBeFocused()
     await page.keyboard.press('Escape')
-    await expect(page.locator('.section-heading h2')).toHaveText(['New', 'Popular'])
+    await expect(page.locator('.section-heading h2')).toHaveText(['New', 'Popular', 'Watching now', 'Coming soon'])
   })
 }
 

@@ -228,15 +228,17 @@ test('catalog and search build bounded encoded paths', async () => {
 });
 
 test('catalog builds genre and sort paths and rejects anything else', async () => {
-  const { provider, calls } = setup(Array(3).fill(fixture('catalog')));
+  const { provider, calls } = setup(Array(5).fill(fixture('catalog')));
   await provider.dispatch('catalog', { category: 'films', genre: 'action', sort: 'new' });
   await provider.dispatch('catalog', { category: 'cartoons', genre: 'full-length', sort: 'watching', page: 2 });
   await provider.dispatch('catalog', { category: 'series', sort: 'soon' });
-  assert.deepEqual(calls.map(call => call.url), ['/films/action/', '/cartoons/full-length/page/2/?filter=watching', '/series/?filter=soon']);
-  for (const params of [{ genre: 'action' }, { category: 'films', genre: '../login' }, { category: 'films', genre: 'a?b' }, { category: 'films', genre: ['action'] }, { category: 'films', sort: 'best' }]) {
+  await provider.dispatch('catalog', { category: 'films', sort: 'best' });
+  await provider.dispatch('catalog', { category: 'films', genre: 'action', sort: 'best', year: 2024, page: 2 });
+  assert.deepEqual(calls.map(call => call.url), ['/films/action/', '/cartoons/full-length/page/2/?filter=watching', '/series/?filter=soon', '/films/best/', '/films/best/action/2024/page/2/']);
+  for (const params of [{ genre: 'action' }, { category: 'films', genre: '../login' }, { category: 'films', genre: 'a?b' }, { category: 'films', genre: ['action'] }, { sort: 'best' }, { category: 'films', year: 2024 }, { category: 'films', sort: 'best', year: '2024' }, { category: 'films', sort: 'best', year: 20245 }]) {
     await assert.rejects(provider.dispatch('catalog', params), failCode('INVALID_INPUT'), JSON.stringify(params));
   }
-  assert.equal(calls.length, 3);
+  assert.equal(calls.length, 5);
 });
 
 const favorites = (hasItem = false) => fixture('account').replace('<main id="main">', `<main id="main"><div id="user-favorites-holder"><div class="b-favorites_content__cats_list_item" data-cat_id="7"><a class="b-favorites_content__cats_list_link" href="/favorites/7/"><span class="name">Watch</span><span class="num-holder">(<b class="fb-1">13</b>)</span></a></div></div>${hasItem ? fixture('catalog').match(/<div class="b-content__inline_item"[\s\S]*?<\/div><\/div><\/div>/)[0] : ''}`);

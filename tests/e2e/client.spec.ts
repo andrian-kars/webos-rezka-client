@@ -42,7 +42,7 @@ test('failed login stays logged out, clears the password, and recovers', async (
 
 test('home order, keyboard navigation, and Back restore the selected card', async ({ page }) => {
   await login(page)
-  await expect(page.locator('.section-heading h2')).toHaveText(['Continue watching', 'My bookmarks', 'New', 'Popular'])
+  await expect(page.locator('.section-heading h2')).toHaveText(['Continue watching', 'My bookmarks', 'New', 'Popular', 'Watching now', 'Coming soon'])
   await page.locator('[data-nav-id="nav-series"]').click()
   const card = page.locator('[data-nav-id="catalog-100"]')
   await card.focus()

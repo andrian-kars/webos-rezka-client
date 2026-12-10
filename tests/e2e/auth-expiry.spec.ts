@@ -26,7 +26,7 @@ test('expired Bookmarks refresh deduplicates status recovery and removes private
   await page.getByRole('combobox', { name: 'Account list', exact: true }).click()
   await page.getByRole('option', { name: /Избранное/ }).click()
   await expect(page.locator('[data-nav-id="nav-bookmarks"], [data-nav-id="bookmarks-100"]')).toHaveCount(0)
-  await expect(page.locator('.section-heading h2')).toHaveText(['New', 'Popular'])
+  await expect(page.locator('.section-heading h2')).toHaveText(['New', 'Popular', 'Watching now', 'Coming soon'])
   await expect(page.locator('[data-nav-id="new-200"]')).toBeVisible()
   expect(methods.filter(method => method === 'status')).toHaveLength(1)
   await expect(page.locator('[data-nav-id="nav-profile"]')).toHaveAccessibleName('Profile, sign in')
@@ -50,7 +50,7 @@ test('expired player save settles before guest recovery and leaves no pending re
   await request.post(backend + '/api/rpc', { data: { method: 'logout', params: {} } })
   await page.locator('video').evaluate(video => (video as HTMLVideoElement).pause())
   await expect(page.locator('.player, [data-nav-id="nav-bookmarks"]')).toHaveCount(0)
-  await expect(page.locator('.section-heading h2')).toHaveText(['New', 'Popular'])
+  await expect(page.locator('.section-heading h2')).toHaveText(['New', 'Popular', 'Watching now', 'Coming soon'])
   expect(saves).toHaveLength(1)
   expect(await page.evaluate(() => Object.keys(localStorage).filter(key => key.startsWith('rezka.pending.')))).toEqual([])
   await login(page)
@@ -76,7 +76,7 @@ test('parallel expired private shelves share one in-flight status refresh', asyn
   expect(statusReads).toBe(1)
   release()
   await expect(page.locator('[data-nav-id="nav-bookmarks"]')).toHaveCount(0)
-  await expect(page.locator('.section-heading h2')).toHaveText(['New', 'Popular'])
+  await expect(page.locator('.section-heading h2')).toHaveText(['New', 'Popular', 'Watching now', 'Coming soon'])
 })
 
 test('failed status recovery removes a private modal and focuses connection Retry', async ({ page, request }) => {
