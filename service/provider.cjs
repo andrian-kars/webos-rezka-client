@@ -242,6 +242,13 @@ function createProvider({ transport, progressFile, progress, lookup = dnsLookup 
         invalidateSession();
         await transport.setMirror(params.mirror);
         return status();
+      case 'checkMirror': {
+        const response = await transport.probe(params.mirror).request('/');
+        if (response.status < 200 || response.status >= 300) throw p.fail('HTTP_ERROR', `The server returned HTTP ${response.status}.`, true);
+        const signInRequired = p.isSignInPage(response.body);
+        if (!signInRequired) p.siteDocument(response.body);
+        return { signInRequired };
+      }
       case 'login': {
         invalidateSession();
         if (typeof params.username !== 'string' || !params.username.trim() || params.username.length > 320 || typeof params.password !== 'string' || !params.password || params.password.length > 1024) throw p.fail('INVALID_INPUT', 'Enter your username and password.');

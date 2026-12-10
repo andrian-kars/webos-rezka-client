@@ -7,16 +7,18 @@ import PosterCard from './components/PosterCard.vue';
 import SkeletonView from './components/SkeletonView.vue';
 import iconUrl from '../webos/large-icon.png';
 import VideoPlayer from './components/VideoPlayer.vue';
+import SettingsScreen from './components/SettingsScreen.vue';
+import ClockText from './components/ClockText.vue';
 import { readPreferences, savePreferences } from './preferences';
 import { savedMirror } from './service-store';
 import mirrorList from './mirrors.json';
 import TvSelect from './components/TvSelect.vue';
 import AppIcon from './components/AppIcon.vue';
 import genreData from './genres.json';
-import { language, languages, serviceText, setLanguage, siteText, t, type Language } from './i18n';
+import { language, languages, serviceText, setLanguage, siteText, t } from './i18n';
 import type { BookmarkList, CatalogSort, Content, ContinueItem, Details, Episode, Methods, Page, PersonDetails, PersonSummary, PlaybackSource, Preferences, SaveProgress, Status } from './types';
 
-type Route = { name: 'home' | 'search' | 'catalog' | 'collections' | 'details' | 'person' | 'bookmarks' | 'profile'; title: string; category?: string; collection?: string; genre?: string; sort?: CatalogSort; year?: number; url?: string };
+type Route = { name: 'home' | 'search' | 'catalog' | 'collections' | 'details' | 'person' | 'bookmarks' | 'settings' | 'profile'; title: string; category?: string; collection?: string; genre?: string; sort?: CatalogSort; year?: number; url?: string };
 type Shelf = { id: 'continue' | 'bookmarks' | 'new' | 'popular' | 'watching' | 'soon'; title: string; subtitle: string; items: (Content | ContinueItem)[]; loading: boolean; error: string };
 type RouteSnapshot = { focus: string; scroll: number; rows: number[]; detail?: { summary?: Content; season: number; episode?: number; scheduleSeason?: number; scheduleExpanded: boolean; partsExpanded: boolean } };
 const route = ref<Route>({ name: 'home', title: 'Home' });
@@ -295,7 +297,7 @@ async function applyStatus(value: Status) {
     modalToken++; modal.value = null; modalOrigin = null; modalError.value = ''; modalBusy.value = false;
     trailerToken++; trailerController.abort(); trailerOpen.value = false; trailerLoading.value = false; trailerUrl.value = ''; trailerStarted.value = false; trailerError.value = ''; trailerOrigin = null;
     shelves.forEach(shelf => { shelf.items = []; shelf.error = ''; shelf.loading = false; });
-    if (route.value.name !== 'profile') route.value = { name: 'home', title: 'Home' };
+    if (route.value.name !== 'profile' && route.value.name !== 'settings') route.value = { name: 'home', title: 'Home' };
     // Unmount the old player and settle its in-flight write before switching queues.
     await nextTick(); await saves?.idle();
     if (!value.account) saves?.clear();
@@ -306,7 +308,7 @@ async function applyStatus(value: Status) {
   api.onAuthRequired = () => { void recoverAccount(owner); };
   restoreQueue(); changingAccount = false;
   if (value.signInRequired) route.value = { name: 'profile', title: 'Profile' };
-  else if (opened) route.value = { name: 'home', title: 'Home' };
+  else if (opened && route.value.name === 'profile') route.value = { name: 'home', title: 'Home' };
   await loadRoute();
 }
 async function initialize(newMirror = '') {
@@ -375,7 +377,7 @@ async function filterCatalog(change: { genre?: string; sort?: CatalogSort; year?
 }
 async function navigate(target: Route, push = true, captured = false) {
   if (initializing.value || bootstrapError.value) return;
-  if (status.value?.signInRequired) target = { name: 'profile', title: 'Profile' };
+  if (status.value?.signInRequired && target.name !== 'settings') target = { name: 'profile', title: 'Profile' };
   if (routeKey(route.value) === routeKey(target) && target.name !== 'details') {
     snapshots.delete(routeKey(target));
     scroller.value?.scrollTo({ top: 0, behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth' });
@@ -817,14 +819,15 @@ onBeforeUnmount(() => {
   <div v-if="api.mode === 'fixture'" class="fixture-banner" role="status">{{ t('TEST MODE · demo data · no real account is used') }}</div>
   <SkeletonView v-if="initializing" kind="boot" />
   <main v-else-if="bootstrapError" class="boot-screen" data-focus-scope><div class="boot-content"><img class="boot-mark" :src="iconUrl" alt="" width="130" height="130" /><h1>{{ t('No connection') }}</h1><p role="alert">{{ bootstrapError }}</p><button class="primary" data-autofocus @click="initialize()">{{ t('Try connecting again') }}</button><TvSelect class="boot-mirror" :label="t('Mirror')" :model-value="mirror" :options="mirrors" @change="changeMirror(String($event))" /><button class="quiet" type="button" data-nav-id="language-toggle" @click="setLanguage(otherLanguage.value); initialize()">{{ otherLanguage.label }}</button></div></main>
-  <div v-else class="app-shell" :inert="playerOpen || trailerOpen || modal !== null || undefined">
-    <aside class="sidebar"><div class="wordmark"><span class="brand-mark">r</span><span>rezka<span class="brand-light">client</span></span></div><nav :aria-label="t('Main menu')">
+  <div v-else class="app-shell" :style="{ '--cards': preferences.cards }" :inert="playerOpen || trailerOpen || modal !== null || undefined">
+    <aside class="sidebar"><div class="wordmark"><span class="brand-mark">r</span><span>rezka<span class="brand-light">client</span></span><ClockText v-if="preferences.clock" /></div><nav :aria-label="t('Main menu')">
       <button data-nav-id="nav-home" :class="{ active: route.name === 'home' }" @click="navigate({ name: 'home', title: 'Home' })"><AppIcon name="home" />{{ t('Home') }}</button>
       <button data-nav-id="nav-search" :class="{ active: route.name === 'search' }" @click="navigate({ name: 'search', title: 'Search' })"><AppIcon name="search" />{{ t('Search') }}</button>
       <button v-if="status?.account" data-nav-id="nav-bookmarks" :class="{ active: route.name === 'bookmarks' }" @click="navigate({ name: 'bookmarks', title: 'My bookmarks' })"><AppIcon name="bookmark" />{{ t('Bookmarks') }}</button>
       <span class="nav-label">{{ t('CATALOG') }}</span>
       <button v-for="category in categories" :key="category.id" :data-nav-id="`nav-${category.id}`" :class="{ active: route.category === category.id }" @click="navigate({ name: 'catalog', title: category.label, category: category.id })"><AppIcon :name="category.icon" />{{ t(category.label) }}</button>
       <button data-nav-id="nav-collections" :class="{ active: route.name === 'collections' || !!route.collection }" @click="navigate({ name: 'collections', title: 'Collections' })"><AppIcon name="collections" />{{ t('Collections') }}</button>
+      <button data-nav-id="nav-settings" :class="{ active: route.name === 'settings' }" @click="navigate({ name: 'settings', title: 'Settings' })"><AppIcon name="settings" />{{ t('Settings') }}</button>
     </nav><div class="sidebar-footer"><div class="sidebar-account" role="group" :aria-label="status?.account ? t('Account profile: {name}', { name: status.account.name }) : t('Guest profile')">
       <button class="profile-entry" data-nav-id="nav-profile" :class="{ active: route.name === 'profile' }" :aria-label="status?.account ? t('Account profile: {name}', { name: accountName }) : t('Profile, sign in')" @click="navigate({ name: 'profile', title: 'Profile' })"><span class="avatar" aria-hidden="true">{{ status?.account ? accountName.slice(0, 1).toUpperCase() : '○' }}</span><span class="profile-summary"><strong>{{ t('Profile') }}</strong><small>{{ status?.account ? accountName : t('Sign in to your account') }}</small></span></button>
       <button v-if="status?.account && sync.status === 'failed'" class="save-retry-icon" :aria-label="t('Check saved progress')" :title="t('Check saved progress')" @click="openModal('unsent')"><AppIcon name="refresh" /></button><button v-else-if="status?.account && episodeSyncError" class="save-retry-icon" :aria-label="t('Sync the episode again')" :title="t('Sync the episode again')" :disabled="sync.count > 0" @click="retryEpisodeSync"><AppIcon name="refresh" /></button>
@@ -838,7 +841,7 @@ onBeforeUnmount(() => {
         <div v-if="route.name === 'bookmarks'" class="bookmarks-toolbar"><TvSelect :label="t('Account list')" :model-value="selectedList" :options="[{ value: '', label: t('All bookmarks') }, ...lists.map(list => ({ value: list.id, label: `${list.name}${list.count === undefined ? '' : ` (${list.count})`}` }))]" @update:model-value="selectedList = String($event)" @change="loadCards(false, beginRequest())" /><p v-if="listsError" class="error-text" role="alert">{{ listsError }}</p></div>
         <div v-if="route.name === 'catalog'" class="bookmarks-toolbar catalog-toolbar"><TvSelect v-if="!route.collection" :label="t('Genre')" :model-value="route.genre || ''" :options="catalogGenres" @change="filterCatalog({ genre: String($event) })" /><TvSelect :label="t('Sort by')" :model-value="route.sort || 'new'" :options="catalogSorts" @change="filterCatalog({ sort: $event as CatalogSort })" /><TvSelect v-if="route.sort === 'best'" :label="t('Year')" :model-value="route.year || 0" :options="catalogYears" @change="filterCatalog({ year: Number($event) || undefined })" /></div>
         <p v-if="cards.length >= 200" class="muted">{{ t(route.name === 'search' ? 'Showing the first 200 results. Refine your search.' : 'Showing the first 200 items.') }}</p>
-        <SkeletonView v-if="loading && !cards.length" kind="grid" /><div v-if="screenError && !cards.length" class="error-box" role="alert"><p>{{ screenError }}</p><button @click="retryCards">{{ t('Retry') }}</button></div><p v-if="!cards.length && !loading && !screenError && (route.name !== 'search' || searchedQuery)" class="empty-message" role="status">{{ t('Nothing found') }}</p><div class="poster-grid" :aria-busy="loading"><PosterCard v-for="item in cards" :key="item.id" :item="item" :context="route.name" @select="openContent" /></div><SkeletonView v-if="loading && cards.length" kind="grid" :count="5" /><div v-if="screenError && cards.length" class="pagination-error" role="alert"><span>{{ screenError }}</span><button @click="retryCards">{{ t('Retry') }}</button></div><span v-if="loading" class="sr-only" role="status">{{ t(cards.length ? 'Loading more…' : 'Loading results…') }}</span>
+        <SkeletonView v-if="loading && !cards.length" kind="grid" :count="preferences.cards * 2" /><div v-if="screenError && !cards.length" class="error-box" role="alert"><p>{{ screenError }}</p><button @click="retryCards">{{ t('Retry') }}</button></div><p v-if="!cards.length && !loading && !screenError && (route.name !== 'search' || searchedQuery)" class="empty-message" role="status">{{ t('Nothing found') }}</p><div class="poster-grid" :aria-busy="loading"><PosterCard v-for="item in cards" :key="item.id" :item="item" :context="route.name" @select="openContent" /></div><SkeletonView v-if="loading && cards.length" kind="grid" :count="preferences.cards" /><div v-if="screenError && cards.length" class="pagination-error" role="alert"><span>{{ screenError }}</span><button @click="retryCards">{{ t('Retry') }}</button></div><span v-if="loading" class="sr-only" role="status">{{ t(cards.length ? 'Loading more…' : 'Loading results…') }}</span>
       </template>
       <template v-else-if="route.name === 'details'">
         <SkeletonView v-if="loading && !details" kind="details" />
@@ -892,8 +895,8 @@ onBeforeUnmount(() => {
           <section v-for="career in person.careers" :key="career.role" class="shelf person-career" role="region" :aria-label="career.role"><div class="section-heading"><div><h2>{{ career.role }}</h2><p v-if="career.summary">{{ career.summary }}</p></div><span v-if="career.summary" class="career-summary">{{ career.summary }}</span></div><div class="poster-row"><PosterCard v-for="item in career.items" :key="item.id" :item="item" :context="`career-${person.id}-${career.role}`" @select="openContent" /></div></section>
         </article>
       </template>
+      <SettingsScreen v-else-if="route.name === 'settings'" :preferences="preferences" :mirror="mirror" :mirrors="mirrors" :error="accountError" @preferences="updatePreferences" @mirror="changeMirror" @retry="initialize()" />
       <template v-else-if="route.name === 'profile'">
-        <TvSelect class="language-select" :label="t('Language')" :model-value="language" :options="languages" @change="setLanguage($event as Language)" />
         <SkeletonView v-if="status?.account && accountLoading" kind="profile" />
         <section v-else-if="status?.account" class="profile-panel" :aria-label="t('HDRezka profile')">
           <span class="profile-avatar" aria-hidden="true">{{ accountName.slice(0, 1).toUpperCase() }}</span>
@@ -903,7 +906,7 @@ onBeforeUnmount(() => {
         </section>
         <section v-else class="login-panel guest-profile"><p class="eyebrow">{{ t('WELCOME') }}</p><h2>{{ t('Account sign-in') }}</h2><p class="muted">{{ status?.signInRequired ? t('This mirror opens only after you sign in. Use the email of your HDRezka account.') : t('Use your existing HDRezka account.') }}</p><p v-if="accountError" class="error-box" role="alert">{{ accountError }}</p>
           <form class="login-form" @submit.prevent="login"><label>{{ t('Username or email') }}<input v-model="username" autocomplete="username" :placeholder="t('Your username')" autocapitalize="none" spellcheck="false" data-autofocus :disabled="loginBusy" /></label><label>{{ t('Password') }}<input v-model="password" type="password" autocomplete="current-password" :placeholder="t('Account password')" :disabled="loginBusy" /></label><button class="primary full-width" type="submit" :disabled="loginBusy || !username.trim() || !password">{{ t(loginBusy ? 'Checking your account…' : 'Sign in') }}</button></form>
-          <details class="mirror-disclosure" :open="status?.signInRequired || undefined"><summary>{{ t('Mirror and connection') }}</summary><TvSelect :label="t('Mirror')" :model-value="mirror" :options="mirrors" @change="changeMirror(String($event))" /><button type="button" :disabled="initializing" @click="initialize()">{{ t('Try connecting again') }}</button></details><p class="fine-print">{{ t('Your password is used to sign in and is not saved by the app.') }}</p>
+          <button v-if="status?.signInRequired" class="quiet" type="button" data-nav-id="profile-mirror" @click="navigate({ name: 'settings', title: 'Settings' })">{{ t('Use another mirror') }}</button><p class="fine-print">{{ t('Your password is used to sign in and is not saved by the app.') }}</p>
         </section>
       </template>
     </main>

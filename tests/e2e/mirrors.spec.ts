@@ -51,6 +51,7 @@ test('a mirror that needs a sign-in opens on it and shows Home afterwards', asyn
   await page.goto('/')
   await expect(page.getByText('This mirror opens only after you sign in.')).toBeVisible()
   await expect(page.getByLabel('Username or email')).toBeFocused()
+  await page.getByRole('button', { name: 'Use another mirror', exact: true }).click()
   await expect(page.getByRole('combobox', { name: 'Mirror', exact: true })).toHaveAttribute('data-value', 'https://rezka.fi')
   await page.locator('[data-nav-id="nav-films"]').click()
   await expect(page.getByLabel('Username or email')).toBeFocused()

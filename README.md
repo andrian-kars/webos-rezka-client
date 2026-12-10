@@ -26,6 +26,7 @@
 - Quality up to 4K where the site and your account provide it. The site's files are SDR.
 - Subtitles with adjustable size and position, playback speed, screen formats, accelerating seek and automatic next episode.
 - Control with arrows, OK and Back, or the Magic Remote pointer.
+- Settings for language, mirror, default quality, cards per row and a clock.
 - Interface in Ukrainian and English. Titles and descriptions come from the site, in Russian.
 - Works as a guest. Signing in adds bookmarks, watched episodes, Continue watching and Premium qualities.
 

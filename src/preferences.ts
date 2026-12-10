@@ -1,9 +1,23 @@
+import { t } from './i18n';
 import type { Preferences } from './types';
 
 const storageKey = 'rezka.preferences';
-export const seekSteps = [5, 10, 15, 30];
-export const subtitleSizes = ['small', 'normal', 'large', 'largest'] as const;
-export const subtitlePositions = ['low', 'middle', 'high'] as const;
+export const qualities = ['4K', '2K', '1080p Ultra', '1080p', '720p', '480p', '360p'];
+export const cardCounts = [4, 5, 6, 7];
+const seekSteps = [5, 10, 15, 30];
+const subtitleSizes = ['small', 'normal', 'large', 'largest'] as const;
+const subtitlePositions = ['low', 'middle', 'high'] as const;
+
+/** The choices that both the player and the settings screen offer. */
+export function preferenceOptions() {
+  const sizes = { small: t('Small'), normal: t('Normal'), large: t('Large'), largest: t('Largest') };
+  const positions = { low: t('Low'), middle: t('Middle'), high: t('High') };
+  return {
+    seekStep: seekSteps.map(value => ({ value, label: t('{n} sec', { n: value }) })),
+    subtitleSize: subtitleSizes.map(value => ({ value, label: sizes[value] })),
+    subtitlePosition: subtitlePositions.map(value => ({ value, label: positions[value] })),
+  };
+}
 
 function choice<T>(value: unknown, allowed: readonly T[], fallback: T): T {
   return allowed.includes(value as T) ? value as T : fallback;
@@ -20,6 +34,8 @@ export function readPreferences(): Preferences {
     seekStep: choice(saved.seekStep, seekSteps, 10),
     subtitleSize: choice(saved.subtitleSize, subtitleSizes, 'normal'),
     subtitlePosition: choice(saved.subtitlePosition, subtitlePositions, 'low'),
+    cards: choice(saved.cards, cardCounts, 5),
+    clock: saved.clock === true,
   };
 }
 

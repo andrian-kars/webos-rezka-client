@@ -43,6 +43,7 @@ function createFixtureProvider() {
   async function dispatch(method, params) {
     switch (method) {
       case 'status': return status();
+      case 'checkMirror': return { signInRequired: params.mirror === 'https://rezka.fi' };
       case 'configure': state.mirror = params.mirror; return status();
       case 'login':
         if (params.username !== 'demo@example.test' || params.password !== 'demo-only') throw Object.assign(new Error('Invalid fixture credentials'), { code: 'BAD_CREDENTIALS' });

@@ -103,6 +103,17 @@ test('a blank error page is reported as a server error that can be retried', asy
   }
 });
 
+test('checking a mirror reports what it shows and leaves the current one alone', async () => {
+  const { provider, calls, transport } = setup([]);
+  for (const [status, body, expected] of [[200, fixture('catalog'), { signInRequired: false }], [200, fixture('sign-in'), { signInRequired: true }], [500, '', 'HTTP_ERROR'], [200, '<html>maintenance</html>', 'UNSUPPORTED_PROTOCOL']]) {
+    transport.probe = value => { assert.equal(value, 'https://rezka.fi'); return { request: async url => { assert.equal(url, '/'); return { status, body, headers: {}, url: value + url }; } }; };
+    const result = provider.dispatch('checkMirror', { mirror: 'https://rezka.fi' });
+    if (typeof expected === 'string') await assert.rejects(result, failCode(expected)); else assert.deepEqual(await result, expected);
+  }
+  assert.equal(transport.mirror, mirror);
+  assert.deepEqual(calls, []);
+});
+
 test('a mirror that opens only after signing in asks for it and then works', async () => {
   const page = fixture('sign-in');
   const { provider, calls } = setup([page, page, page, { success: true }, fixture('account'), fixture('catalog')]);

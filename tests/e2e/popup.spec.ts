@@ -38,7 +38,7 @@ test('TV popup consumes Back, restores trigger focus, and can reopen to choose',
 
 test('sidebar puts bookmarks below search and has one bottom Profile action', async ({ page }) => {
   await login(page)
-  expect(await page.locator('.sidebar button').evaluateAll(items => items.map(item => (item as HTMLElement).dataset.navId))).toEqual(['nav-home', 'nav-search', 'nav-bookmarks', 'nav-films', 'nav-series', 'nav-cartoons', 'nav-animation', 'nav-collections', 'nav-profile'])
+  expect(await page.locator('.sidebar button').evaluateAll(items => items.map(item => (item as HTMLElement).dataset.navId))).toEqual(['nav-home', 'nav-search', 'nav-bookmarks', 'nav-films', 'nav-series', 'nav-cartoons', 'nav-animation', 'nav-collections', 'nav-settings', 'nav-profile'])
   await expect(page.locator('.sidebar-account strong')).toHaveText('Profile')
   await expect(page.locator('.sidebar-footer button')).toHaveCount(1)
   await expect(page.locator('[data-nav-id="nav-profile"]')).toBeEnabled()

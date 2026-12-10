@@ -12,7 +12,6 @@ test('cold guest startup is not a login gate', async ({ page }) => {
   await expect(page.locator('.section-heading h2')).toHaveText(['New', 'Popular', 'Watching now', 'Coming soon'])
   await expect(page.locator('[data-nav-id="new-200"]')).toBeVisible()
   await expect(page.locator('[data-nav-id="nav-bookmarks"]')).toHaveCount(0)
-  await expect(page.locator('[data-nav-id="nav-settings"]')).toHaveCount(0)
   await expect(page.getByLabel('Username or email')).toHaveCount(0)
   await expect(page.locator('[data-nav-id="nav-series"]')).toBeVisible()
   await page.locator('[data-nav-id="nav-series"]').click()
@@ -163,7 +162,7 @@ test('login on Profile keeps Back pointed at the previous public catalog', async
   await expect(page.locator('[data-nav-id="catalog-100"]')).toBeVisible()
 })
 
-test('switching mirror on Profile discards old-origin Details history', async ({ page }) => {
+test('switching mirror in Settings discards old-origin Details history', async ({ page }) => {
   const calls: { method: string; params: Record<string, unknown> }[] = []
   let switched = false
   await page.route('**/api/rpc', async route => {
@@ -175,13 +174,10 @@ test('switching mirror on Profile discards old-origin Details history', async ({
   await page.goto('/')
   await page.locator('[data-nav-id="new-200"]').click()
   await expect(page.locator('[data-nav-id="detail-play"]')).toBeEnabled()
-  await page.locator('[data-nav-id="nav-profile"]').click()
-  await expect(page.getByLabel('Username or email')).toBeFocused()
-  await page.locator('.mirror-disclosure summary').click()
+  await page.locator('[data-nav-id="nav-settings"]').click()
   await page.getByRole('combobox', { name: 'Mirror', exact: true }).click()
   await page.getByRole('option', { name: 'rezka.ag', exact: true }).click()
-  await expect(page.getByRole('heading', { name: 'Profile', exact: true })).toBeVisible()
-  await page.locator('.mirror-disclosure summary').click()
+  await expect(page.getByRole('heading', { name: 'Settings', exact: true })).toBeVisible()
   await expect(page.getByRole('combobox', { name: 'Mirror', exact: true })).toHaveAttribute('data-value', 'https://rezka.ag')
   await page.keyboard.press('Escape')
   await expect(page.locator('.section-heading h2')).toHaveText(['New', 'Popular', 'Watching now', 'Coming soon'])

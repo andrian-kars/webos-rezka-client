@@ -165,7 +165,7 @@ test('failed bootstrap keeps public requests behind a focused connection retry',
 })
 
 for (const phase of ['loading', 'error']) {
-  test(`Profile connection retry owns Back during ${phase} and preserves its public history`, async ({ page }) => {
+  test(`Settings connection retry owns Back during ${phase} and preserves its public history`, async ({ page }) => {
     const methods: string[] = []
     let retrying = false
     let release!: () => void
@@ -181,9 +181,8 @@ for (const phase of ['loading', 'error']) {
     })
     await page.goto('/')
     await expect(page.locator('[data-nav-id="new-200"]')).toBeVisible()
-    await page.locator('[data-nav-id="nav-profile"]').click()
-    await expect(page.getByLabel('Username or email')).toBeFocused()
-    await page.locator('.mirror-disclosure summary').click()
+    await page.locator('[data-nav-id="nav-settings"]').click()
+    await expect(page.getByRole('combobox', { name: 'Language', exact: true })).toBeFocused()
     retrying = true
     await page.getByRole('button', { name: 'Try connecting again', exact: true }).click()
     await expect(page.locator('[data-skeleton="boot"]')).toBeVisible()
@@ -199,8 +198,8 @@ for (const phase of ['loading', 'error']) {
     await expect(page.getByRole('alert')).toContainText('Повторное соединение недоступно')
     retrying = false
     await page.getByRole('button', { name: 'Try connecting again', exact: true }).click()
-    await expect(page.getByRole('heading', { name: 'Profile', exact: true })).toBeVisible()
-    await expect(page.getByLabel('Username or email')).toBeFocused()
+    await expect(page.getByRole('heading', { name: 'Settings', exact: true })).toBeVisible()
+    await expect(page.getByRole('combobox', { name: 'Language', exact: true })).toBeFocused()
     await page.keyboard.press('Escape')
     await expect(page.locator('.section-heading h2')).toHaveText(['New', 'Popular', 'Watching now', 'Coming soon'])
   })

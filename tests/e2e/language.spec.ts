@@ -10,7 +10,7 @@ test.describe('on a Ukrainian TV', () => {
     await page.goto('/')
     await expect(page.locator('html')).toHaveAttribute('lang', 'uk')
     await expect(page.locator('[data-nav-id="nav-home"]')).toHaveText('Головна')
-    await page.locator('[data-nav-id="nav-profile"]').click()
+    await page.locator('[data-nav-id="nav-settings"]').click()
     await chooseTvOption(page, page.locator('.language-select').getByRole('combobox'), 'en')
     await expect(page.locator('[data-nav-id="nav-home"]')).toHaveText('Home')
     await expect(page.getByRole('combobox', { name: 'Language', exact: true })).toBeFocused()

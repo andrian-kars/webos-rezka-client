@@ -69,6 +69,9 @@ class RezkaTransport {
     this.saveSession();
   }
 
+  /** A separate client for another mirror, without this one's cookies. */
+  probe(mirror) { return new RezkaTransport({ mirror, timeoutMs: 15000, allowedHosts: [...this.allowedHosts], allowLocalhostForTests: this.allowLocalhostForTests }); }
+
   clearSession() { this.generation++; this.jar.removeAllCookiesSync(); this.saveSession(); }
 
   // Restores what onSessionChange reported earlier. Unusable data leaves a signed-out session.

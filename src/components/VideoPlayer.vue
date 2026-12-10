@@ -3,11 +3,12 @@ import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { api } from '../api';
 import TvSelect from './TvSelect.vue';
 import TvSettings from './TvSettings.vue';
+import ClockText from './ClockText.vue';
 import AppIcon from './AppIcon.vue';
 import { nextEpisode, previousEpisode, seekPosition, selectVariant, qualityPreference, qualityOrder, findVariant, videoRectangle, createSeekState } from '../player.mjs';
 import { focusFirst } from '../navigation';
 import { t } from '../i18n';
-import { seekSteps, subtitlePositions, subtitleSizes } from '../preferences';
+import { preferenceOptions } from '../preferences';
 import type { Details, Episode, Methods, PlaybackSource, Preferences, Progress, SaveProgress, StreamVariant } from '../types';
 const props = defineProps<{ details: Details; preparedSource?: PlaybackSource; translatorId: string; episode?: Episode; preferences: Preferences; syncStatus: string; syncError: string; episodeSyncError: string; episodeRetryBlocked: boolean; pendingPositions: SaveProgress[]; progressSupported: boolean; watchedSupported: boolean; watchedBusy: boolean; watchedError: string; watchedNote: string }>();
 const emit = defineEmits<{ close: []; save: [value: SaveProgress]; preferences: [value: Preferences]; selection: [value: { details: Details; translatorId: string; episode?: Episode }]; retrySave: []; retryEpisodeSync: []; watched: [value: Methods['setEpisodeWatched']['params']]; retryWatched: [] }>();
@@ -52,13 +53,12 @@ const subtitleSelection = computed(() => selectedSubtitle.value?.id || '');
 const speed = ref(1);
 const settingsOpen = ref(false);
 const settingsRows = computed(() => {
-  const sizes = { small: t('Small'), normal: t('Normal'), large: t('Large'), largest: t('Largest') };
-  const positions = { low: t('Low'), middle: t('Middle'), high: t('High') };
+  const options = preferenceOptions();
   return [
     { id: 'speed', label: t('Speed'), value: speed.value, options: [.5, .75, 1, 1.25, 1.5, 1.75, 2].map(value => ({ value, label: `${value}×` })) },
-    { id: 'seekStep', label: t('Seek step'), value: props.preferences.seekStep, options: seekSteps.map(value => ({ value, label: t('{n} sec', { n: value }) })) },
-    { id: 'subtitleSize', label: t('Subtitle size'), value: props.preferences.subtitleSize, options: subtitleSizes.map(value => ({ value, label: sizes[value] })) },
-    { id: 'subtitlePosition', label: t('Subtitle position'), value: props.preferences.subtitlePosition, options: subtitlePositions.map(value => ({ value, label: positions[value] })) },
+    { id: 'seekStep', label: t('Seek step'), value: props.preferences.seekStep, options: options.seekStep },
+    { id: 'subtitleSize', label: t('Subtitle size'), value: props.preferences.subtitleSize, options: options.subtitleSize },
+    { id: 'subtitlePosition', label: t('Subtitle position'), value: props.preferences.subtitlePosition, options: options.subtitlePosition },
     ...(currentDetails.value.type === 'series' ? [{ id: 'autoNext', label: t('Play the next episode'), value: props.preferences.autoNext, options: [{ value: false, label: t('Off') }, { value: true, label: t('On') }] }] : []),
   ];
 });
@@ -528,7 +528,7 @@ onBeforeUnmount(() => {
       <section class="dialog" role="dialog" aria-modal="true" aria-labelledby="progress-heading"><h2 id="progress-heading">{{ t('Watch position unavailable') }}</h2><p role="alert">{{ progressError }}</p><div class="actions"><button class="primary" @click="selectPlayback()">{{ t('Retry') }}</button><button @click="loadStreams(0)">{{ t('Start over') }}</button><button @click="close">{{ t('Close player') }}</button></div></section>
     </div>
     <div v-if="!resume && !progressError" class="player-overlay" :class="{ 'controls-hidden': !showControls || settingsOpen }" :inert="!showControls || undefined">
-      <header class="player-heading"><div><h2>{{ currentDetails.title }}</h2><p v-if="currentDetails.type === 'series'" class="player-episode">{{ t('Season {season} · Episode {episode}', { season: episode?.season ?? '', episode: episode?.episode ?? '' }) }}</p></div></header>
+      <header class="player-heading"><div><h2>{{ currentDetails.title }}</h2><p v-if="currentDetails.type === 'series'" class="player-episode">{{ t('Season {season} · Episode {episode}', { season: episode?.season ?? '', episode: episode?.episode ?? '' }) }}</p></div><ClockText v-if="preferences.clock" class="player-clock" /></header>
       <div v-if="error" class="player-error" role="alert"><h3>{{ errorKind }}</h3><p>{{ error }}</p><button ref="errorRetry" @click="loadStreams(position, selectionVersion, true)">{{ t('Load again') }}</button></div>
       <div v-if="countdown !== null" class="next-countdown" :data-seconds="countdown" role="status" :aria-label="t('Next episode in {n} seconds', { n: countdown })">
         <img v-if="currentDetails.poster" :src="currentDetails.poster" alt="" />
@@ -577,6 +577,7 @@ onBeforeUnmount(() => {
 .player-heading{padding:var(--player-edge);gap:24px;align-items:flex-start}
 .player-heading h2{font-size:clamp(22px,1.67vw,32px);line-height:1.2;font-weight:550;max-width:75vw;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;letter-spacing:0}
 .player-episode{color:var(--player-muted);font-size:clamp(16px,1.05vw,20px);margin-top:8px}
+.player-clock{margin-left:auto;font-size:clamp(22px,1.67vw,32px);line-height:1.2}
 .player-icon-button,.player-action,.next-start,.next-cancel{background:transparent;border-color:transparent;color:var(--player-text);box-shadow:none}
 .player-icon-button{width:56px;height:56px;min-height:56px;display:inline-flex;align-items:center;justify-content:center;padding:10px;border-radius:10px;flex:none}
 .player-icon-button :deep(.app-icon){width:32px;height:32px}
