@@ -18,8 +18,10 @@ if (/type="module"|crossorigin|src="\//.test(html)) throw new Error('Package con
 const app = JSON.parse(await readFile(path.join(stage, 'app', 'appinfo.json'), 'utf8'))
 const output = path.join(root, 'artifacts', `${app.id}_${app.version}_all.ipk`)
 const args = ['exec', '--yes', '--package=@webos-tools/cli@3.2.6', '--', 'ares-package', path.join(stage, 'app'), path.join(stage, 'service'), '--outdir', path.join(root, 'artifacts')]
-const hook = `--require=${path.join(root, 'scripts', 'portable-tar.cjs')}`
-const child = spawn('npm', args, { cwd: root, stdio: 'inherit', env: { ...process.env, NODE_OPTIONS: [process.env.NODE_OPTIONS, hook].filter(Boolean).join(' ') } })
+const hook = `--require="${path.join(root, 'scripts', 'portable-tar.cjs').replaceAll('\\', '/')}"`
+// Windows cannot spawn npm.cmd without a shell, so reuse the npm that runs this script.
+const npm = process.env.npm_execpath
+const child = spawn(npm ? process.execPath : 'npm', npm ? [npm, ...args] : args, { cwd: root, stdio: 'inherit', env: { ...process.env, NODE_OPTIONS: [process.env.NODE_OPTIONS, hook].filter(Boolean).join(' ') } })
 const code = await new Promise(resolve => child.once('exit', resolve))
 if (code !== 0) process.exit(Number(code) || 1)
 await access(output)
