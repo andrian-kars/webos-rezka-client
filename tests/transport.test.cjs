@@ -315,8 +315,14 @@ test('unusable or unsafe sessions from the app are ignored', () => {
   const jar = client.jar.serializeSync();
   for (const text of [undefined, '', '{', 'null', '{}', JSON.stringify({ version: 2, mirror: 'https://rezka.ag', jar }), JSON.stringify({ version: 1, mirror: 'https://evil.example', jar }), JSON.stringify({ version: 1, mirror: 'https://rezka.ag/login', jar }), JSON.stringify({ version: 1, mirror: 'https://rezka.ag' })]) {
     assert.equal(client.restoreSession(text), false, String(text));
-    assert.equal(client.mirror, 'https://hdrezka-home.tv');
+    assert.equal(client.mirror, 'https://rezka.fi');
   }
+});
+
+test('the app offers exactly the mirrors the service allows', () => {
+  const { DEFAULT_HOSTS } = require('../service/transport.cjs');
+  assert.deepEqual(require('../src/mirrors.json').map(item => item.host), DEFAULT_HOSTS);
+  for (const host of DEFAULT_HOSTS) assert.equal(new RezkaTransport({ mirror: `https://${host}` }).mirror, `https://${host}`);
 });
 
 test('legacy jar-only files use the fallback mirror and unsafe persisted mirrors are rejected', t => {

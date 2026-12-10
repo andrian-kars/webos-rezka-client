@@ -44,7 +44,10 @@ function personUrl(value, mirror, fromServer = false) {
   if (url.origin !== new URL(mirror).origin || url.username || url.password || !/^\/person\/[1-9]\d*-[a-z0-9-]+\/$/i.test(url.pathname) || (!fromServer && (url.search || url.hash))) throw fail('INVALID_INPUT', 'Only person links from the current mirror are allowed.');
   return url.origin + url.pathname;
 }
+// Some mirrors answer every address with this page until the visitor signs in.
+const isSignInPage = html => !!document(html).querySelector('#loginForm[action="/ajax/login/"]');
 function parseAccount(html, mirror) {
+  if (isSignInPage(html)) return null;
   const root = siteDocument(html);
   const id = attr(root.querySelector('#member_user_id'), 'value');
   if (!numeric(id) || Number(id) === 0) return null;
@@ -456,7 +459,7 @@ function parseContinue(html, mirror) {
     return { id, url, title: clean(link), poster: mediaUrl(attr(link, 'data-cover_url'), mirror), meta: meta || undefined, type, ...(status ? { status } : {}), progress: { id, url, position: null, completed: node.classList.contains('watched-row'), ...(selection ? { translatorId: selection[1], season: Number(selection[2]), episode: Number(selection[3]) } : episode ? { season: Number(episode[1]), episode: Number(episode[2]) } : {}), ...(numeric(saveId) ? { saveId } : {}) } };
   });
 }
-module.exports = { fail, document, pageSummary, siteDocument, contentUrl, personUrl, parseAccount, parseAccountName, parsePage, parseCollections, parseDetails, parsePerson, parseQuickRating, parseTrailer, parseEpisodes, parseWatched, applyWatched, translatorSelection, parseStreams, subtitleText, parseBookmarkLists, parseContinue };
+module.exports = { fail, document, pageSummary, siteDocument, isSignInPage, contentUrl, personUrl, parseAccount, parseAccountName, parsePage, parseCollections, parseDetails, parsePerson, parseQuickRating, parseTrailer, parseEpisodes, parseWatched, applyWatched, translatorSelection, parseStreams, subtitleText, parseBookmarkLists, parseContinue };
 
 /*
 MIT License — ndenissov/HDRezka

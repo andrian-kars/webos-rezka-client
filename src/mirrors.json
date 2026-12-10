@@ -1,0 +1,8 @@
+[
+  { "host": "rezka.fi", "signIn": true },
+  { "host": "hdrezka.fi", "signIn": true },
+  { "host": "standby-rezka.tv", "signIn": true },
+  { "host": "hdrezka-home.tv", "signIn": false },
+  { "host": "rezka.ag", "signIn": false },
+  { "host": "hdrezka.ag", "signIn": false }
+]

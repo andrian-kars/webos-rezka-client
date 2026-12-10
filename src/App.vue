@@ -8,6 +8,8 @@ import SkeletonView from './components/SkeletonView.vue';
 import iconUrl from '../webos/large-icon.png';
 import VideoPlayer from './components/VideoPlayer.vue';
 import { readPreferences, savePreferences } from './preferences';
+import { savedMirror } from './service-store';
+import mirrorList from './mirrors.json';
 import TvSelect from './components/TvSelect.vue';
 import AppIcon from './components/AppIcon.vue';
 import genreData from './genres.json';
@@ -50,7 +52,7 @@ const accountLoading = ref(false);
 const username = ref('');
 const password = ref('');
 const mirror = ref('');
-const settingsBusy = ref(false);
+const mirrors = computed(() => mirrorList.map(item => ({ value: `https://${item.host}`, label: item.signIn ? t('{mirror} (sign-in needed)', { mirror: item.host }) : item.host })));
 const settingsNote = ref('');
 const shelves = reactive<Shelf[]>([
   { id: 'continue', title: 'Continue watching', subtitle: 'Pick up where you left off', items: [], loading: false, error: '' },
@@ -275,6 +277,7 @@ async function recoverAccount(owner: number) {
 }
 async function applyStatus(value: Status) {
   const changed = status.value?.account?.id !== value.account?.id || status.value?.mirror !== value.mirror;
+  const opened = status.value?.signInRequired && !value.signInRequired;
   if (changed) {
     changingAccount = true; accountVersion++;
     beginRequest(); if (searchTimer) clearTimeout(searchTimer); if (retryTimer) clearTimeout(retryTimer);
@@ -302,16 +305,18 @@ async function applyStatus(value: Status) {
   // Never await recovery from a failed save: applyStatus waits for that write to settle.
   api.onAuthRequired = () => { void recoverAccount(owner); };
   restoreQueue(); changingAccount = false;
+  if (value.signInRequired) route.value = { name: 'profile', title: 'Profile' };
+  else if (opened) route.value = { name: 'home', title: 'Home' };
   await loadRoute();
 }
-async function initialize() {
+async function initialize(newMirror = '') {
   initializing.value = true; bootstrapError.value = ''; accountError.value = '';
   try {
     await saves?.idle();
-    const value = await api.call('status', {});
+    const value = newMirror ? await api.call('configure', { mirror: newMirror }) : await api.call('status', {});
     initializing.value = false;
     await applyStatus(value);
-  } catch (error) { bootstrapError.value = message(error); }
+  } catch (error) { bootstrapError.value = message(error); mirror.value = newMirror || savedMirror() || mirror.value || mirrors.value[0]!.value; }
   finally { initializing.value = false; await nextTick(); if (bootstrapError.value) focusFirst(document.querySelector('.boot-screen') || document); }
 }
 async function login() {
@@ -327,15 +332,11 @@ async function login() {
   } catch (error) { accountError.value = message(error); }
   finally { password.value = ''; loginBusy.value = false; }
 }
-async function configure() {
-  settingsBusy.value = true; accountError.value = ''; settingsNote.value = '';
-  try {
-    await saves?.idle();
-    if (saves?.pending().length) { accountError.value = t('First save or delete the progress queue in the notification. Then you can change the mirror.'); return; }
-    const value = await api.call('configure', { mirror: mirror.value.trim() });
-    await applyStatus(value); settingsNote.value = t('The mirror was checked and saved.');
-  } catch (error) { accountError.value = message(error); }
-  finally { settingsBusy.value = false; }
+async function changeMirror(value: string) {
+  if (value === mirror.value && !bootstrapError.value) return;
+  await saves?.idle();
+  if (saves?.pending().length) { accountError.value = t('First save or delete the progress queue in the notification. Then you can change the mirror.'); return; }
+  await initialize(value);
 }
 function capture() {
   snapshots.set(routeKey(route.value), {
@@ -374,6 +375,7 @@ async function filterCatalog(change: { genre?: string; sort?: CatalogSort; year?
 }
 async function navigate(target: Route, push = true, captured = false) {
   if (initializing.value || bootstrapError.value) return;
+  if (status.value?.signInRequired) target = { name: 'profile', title: 'Profile' };
   if (routeKey(route.value) === routeKey(target) && target.name !== 'details') {
     snapshots.delete(routeKey(target));
     scroller.value?.scrollTo({ top: 0, behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth' });
@@ -794,7 +796,7 @@ function back() {
   if (playerOpen.value) { playerRef.value?.requestBack(); return; }
   const previous = history.pop();
   if (previous) { void navigate(previous, false); return; }
-  if (route.value.name !== 'home') { void navigate({ name: 'home', title: 'Home' }, false); return; }
+  if (route.value.name !== 'home' && !status.value?.signInRequired) { void navigate({ name: 'home', title: 'Home' }, false); return; }
   if (!platformBack()) document.querySelector<HTMLElement>('[data-nav-id="nav-home"]')?.focus();
 }
 function refreshHomeOnVisible() {
@@ -814,7 +816,7 @@ onBeforeUnmount(() => {
 <template>
   <div v-if="api.mode === 'fixture'" class="fixture-banner" role="status">{{ t('TEST MODE · demo data · no real account is used') }}</div>
   <SkeletonView v-if="initializing" kind="boot" />
-  <main v-else-if="bootstrapError" class="boot-screen" data-focus-scope><div class="boot-content"><img class="boot-mark" :src="iconUrl" alt="" width="130" height="130" /><h1>{{ t('No connection') }}</h1><p role="alert">{{ bootstrapError }}</p><button class="primary" @click="initialize">{{ t('Try connecting again') }}</button><button class="quiet" type="button" data-nav-id="language-toggle" @click="setLanguage(otherLanguage.value); initialize()">{{ otherLanguage.label }}</button></div></main>
+  <main v-else-if="bootstrapError" class="boot-screen" data-focus-scope><div class="boot-content"><img class="boot-mark" :src="iconUrl" alt="" width="130" height="130" /><h1>{{ t('No connection') }}</h1><p role="alert">{{ bootstrapError }}</p><button class="primary" data-autofocus @click="initialize()">{{ t('Try connecting again') }}</button><TvSelect class="boot-mirror" :label="t('Mirror')" :model-value="mirror" :options="mirrors" @change="changeMirror(String($event))" /><button class="quiet" type="button" data-nav-id="language-toggle" @click="setLanguage(otherLanguage.value); initialize()">{{ otherLanguage.label }}</button></div></main>
   <div v-else class="app-shell" :inert="playerOpen || trailerOpen || modal !== null || undefined">
     <aside class="sidebar"><div class="wordmark"><span class="brand-mark">r</span><span>rezka<span class="brand-light">client</span></span></div><nav :aria-label="t('Main menu')">
       <button data-nav-id="nav-home" :class="{ active: route.name === 'home' }" @click="navigate({ name: 'home', title: 'Home' })"><AppIcon name="home" />{{ t('Home') }}</button>
@@ -899,9 +901,9 @@ onBeforeUnmount(() => {
           <p v-if="accountError" class="error-text" role="alert">{{ accountError }}</p>
           <button class="profile-logout" @click="openModal('logout')">{{ t('Sign out of your account') }}</button>
         </section>
-        <section v-else class="login-panel guest-profile"><p class="eyebrow">{{ t('WELCOME') }}</p><h2>{{ t('Account sign-in') }}</h2><p class="muted">{{ t('Use your existing HDRezka account.') }}</p><p v-if="accountError" class="error-box" role="alert">{{ accountError }}</p>
+        <section v-else class="login-panel guest-profile"><p class="eyebrow">{{ t('WELCOME') }}</p><h2>{{ t('Account sign-in') }}</h2><p class="muted">{{ status?.signInRequired ? t('This mirror opens only after you sign in. Use the email of your HDRezka account.') : t('Use your existing HDRezka account.') }}</p><p v-if="accountError" class="error-box" role="alert">{{ accountError }}</p>
           <form class="login-form" @submit.prevent="login"><label>{{ t('Username or email') }}<input v-model="username" autocomplete="username" :placeholder="t('Your username')" autocapitalize="none" spellcheck="false" data-autofocus :disabled="loginBusy" /></label><label>{{ t('Password') }}<input v-model="password" type="password" autocomplete="current-password" :placeholder="t('Account password')" :disabled="loginBusy" /></label><button class="primary full-width" type="submit" :disabled="loginBusy || !username.trim() || !password">{{ t(loginBusy ? 'Checking your account…' : 'Sign in') }}</button></form>
-          <details class="mirror-disclosure"><summary>{{ t('Mirror and connection') }}</summary><form @submit.prevent="configure"><label>{{ t('Mirror address') }}<input v-model="mirror" type="url" placeholder="https://…" autocomplete="off" /></label><div class="actions"><button :disabled="settingsBusy || !mirror" type="submit">{{ t(settingsBusy ? 'Checking…' : 'Save mirror') }}</button><button type="button" :disabled="initializing" @click="initialize">{{ t('Try connecting again') }}</button></div></form></details><p class="fine-print">{{ t('Your password is used to sign in and is not saved by the app.') }}</p>
+          <details class="mirror-disclosure" :open="status?.signInRequired || undefined"><summary>{{ t('Mirror and connection') }}</summary><TvSelect :label="t('Mirror')" :model-value="mirror" :options="mirrors" @change="changeMirror(String($event))" /><button type="button" :disabled="initializing" @click="initialize()">{{ t('Try connecting again') }}</button></details><p class="fine-print">{{ t('Your password is used to sign in and is not saved by the app.') }}</p>
         </section>
       </template>
     </main>

@@ -1,5 +1,5 @@
 export interface Account { id: string; name: string; premium: boolean | null; premiumDays?: number }
-export interface Status { account: Account | null; mirror: string; capabilities: { progress: boolean; watched: boolean; episodeSync?: boolean }; warnings?: string[] }
+export interface Status { account: Account | null; mirror: string; signInRequired?: boolean; capabilities: { progress: boolean; watched: boolean; episodeSync?: boolean }; warnings?: string[] }
 export interface Content { id: string; url: string; title: string; poster?: string; meta?: string; type: 'movie' | 'series' | 'collection'; rating?: string; status?: string; count?: number }
 export type CatalogSort = 'new' | 'popular' | 'watching' | 'soon' | 'best'
 export interface Page<T = Content> { items: T[]; page: number; hasMore: boolean }

@@ -8,7 +8,7 @@ if (fixtureMode) provider = require('./fixture-provider.cjs').createFixtureProvi
 else {
   const { RezkaTransport } = require('../service/transport.cjs');
   const { createProvider } = require('../service/provider.cjs');
-  const transport = new RezkaTransport({ mirror: 'https://hdrezka-home.tv', sessionFile: path.join(__dirname, '..', '.state', 'live-session.json') });
+  const transport = new RezkaTransport({ sessionFile: path.join(__dirname, '..', '.state', 'live-session.json') });
   provider = createProvider({ transport, progressFile: path.join(__dirname, '..', '.state', 'live-progress.json') });
 }
 const server = createDevServer({ dispatch: createDispatcher(provider), fixture: fixtureMode ? provider : null, mediaFile: path.join(__dirname, '..', '.state', 'test-video.mp4') });

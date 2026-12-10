@@ -8,7 +8,8 @@ const zlib = require('node:zlib');
 const { CookieJar } = require('tough-cookie');
 const { parse } = require('node-html-parser');
 
-const DEFAULT_HOSTS = ['hdrezka-home.tv', 'hdrezka.ag', 'rezka.ag'];
+// The app offers the same list, see src/mirrors.json. The first three open only after signing in.
+const DEFAULT_HOSTS = ['rezka.fi', 'hdrezka.fi', 'standby-rezka.tv', 'hdrezka-home.tv', 'rezka.ag', 'hdrezka.ag'];
 const USER_AGENT = 'Mozilla/5.0 (Web0S; Linux/SmartTV) AppleWebKit/537.36 Chrome/120.0.0.0 Safari/537.36';
 const MAX_BODY = 8 * 1024 * 1024;
 const MAX_SESSION = 1024 * 1024;
@@ -18,7 +19,7 @@ function failure(code, message, retryable = false) { return Object.assign(new Er
 function unsupported() { return failure('UNSUPPORTED_CHALLENGE', 'Mirror protection changed. Try another approved mirror or update the client.'); }
 
 class RezkaTransport {
-  constructor({ mirror = 'https://hdrezka-home.tv', sessionFile, onSessionChange, timeoutMs = 20000, allowedHosts = DEFAULT_HOSTS, allowLocalhostForTests = false } = {}) {
+  constructor({ mirror = `https://${DEFAULT_HOSTS[0]}`, sessionFile, onSessionChange, timeoutMs = 20000, allowedHosts = DEFAULT_HOSTS, allowLocalhostForTests = false } = {}) {
     this.allowedHosts = new Set(allowedHosts.map(host => String(host).toLowerCase()));
     this.allowLocalhostForTests = allowLocalhostForTests === true;
     if (!Number.isFinite(timeoutMs) || timeoutMs <= 0 || timeoutMs > 120000) throw failure('INVALID_REQUEST', 'Invalid request timeout.');
@@ -273,4 +274,4 @@ class RezkaTransport {
   }
 }
 
-module.exports = { RezkaTransport };
+module.exports = { RezkaTransport, DEFAULT_HOSTS };

@@ -11,6 +11,11 @@ for (const name of names) {
   try { const data = localStorage.getItem(prefix + name); if (data) saved[name] = data } catch { /* Start signed out. */ }
 }
 
+/** The mirror in use, known even when the site does not answer. */
+export function savedMirror(): string {
+  try { return String(JSON.parse(saved.session!).mirror) } catch { return '' }
+}
+
 export function storeRequest(withData: boolean) {
   return { id: serviceId, revisions, ...(withData ? { saved } : {}) }
 }

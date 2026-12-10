@@ -131,9 +131,11 @@ function createProvider({ transport, progressFile, progress, lookup = dnsLookup 
     if (response.body.trim() || response.status >= 200 && response.status < 300) p.document(response.body);
     if (response.status === 401) throw p.fail('AUTH_REQUIRED', 'You need to sign in to your account.');
     if (response.status < 200 || response.status >= 300) throw p.fail('HTTP_ERROR', `The server returned HTTP ${response.status}.`, response.status >= 500 || response.status === 429);
+    const signInPage = response.body.trim() !== '' && p.isSignInPage(response.body);
+    if (signInPage && !canonicalContext && path !== '/ajax/login/') throw p.fail('AUTH_REQUIRED', 'This mirror opens only after you sign in.');
     if (canonicalContext) {
       // Only the public root bootstrap may choose a canonical mirror, before any login form.
-      p.siteDocument(response.body);
+      if (!signInPage) p.siteDocument(response.body);
       let final;
       try { final = new URL(response.url); } catch { throw p.fail('UNSUPPORTED_PROTOCOL', 'The server did not report the mirror address.'); }
       if (final.username || final.password || final.hash) throw p.fail('BLOCKED_URL', 'Invalid mirror address.');
@@ -181,7 +183,7 @@ function createProvider({ transport, progressFile, progress, lookup = dnsLookup 
   }
   const statusFrom = html => {
     const account = rememberAccount(html);
-    return { account, mirror: transport.mirror, capabilities: { progress: !!account && !!localProgress, episodeSync: !!account && !!localProgress, watched: !!account }, warnings: ['The exact position is saved on this device; the current episode is saved in your HDRezka account.'] };
+    return { account, mirror: transport.mirror, ...(p.isSignInPage(html) ? { signInRequired: true } : {}), capabilities: { progress: !!account && !!localProgress, episodeSync: !!account && !!localProgress, watched: !!account }, warnings: ['The exact position is saved on this device; the current episode is saved in your HDRezka account.'] };
   };
   async function status(context = sessionContext()) {
     const state = statusFrom(await request('/', undefined, context));

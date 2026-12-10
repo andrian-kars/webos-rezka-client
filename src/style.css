@@ -37,6 +37,9 @@ button{position:relative;transition:none;touch-action:manipulation}
 .tv-setting-value [data-step]{padding:0 .5rem;font-size:1.3em;line-height:1}
 .tv-setting-value .unavailable{opacity:.25}
 
+.boot-mirror{width:100%;text-align:left}
+.mirror-disclosure .tv-select{margin:1rem 0}
+
 .dialog>.tv-select{margin:1.3rem 0}
 .player-settings .tv-select-label{font-size:.74rem}
 .player-settings .tv-select-trigger{font-size:.8rem;min-height:2.5rem}

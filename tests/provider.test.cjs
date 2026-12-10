@@ -103,6 +103,26 @@ test('a blank error page is reported as a server error that can be retried', asy
   }
 });
 
+test('a mirror that opens only after signing in asks for it and then works', async () => {
+  const page = fixture('sign-in');
+  const { provider, calls } = setup([page, page, page, { success: true }, fixture('account'), fixture('catalog')]);
+  const guest = await provider.dispatch('status');
+  assert.equal(guest.account, null);
+  assert.equal(guest.signInRequired, true);
+  await assert.rejects(provider.dispatch('catalog'), failCode('AUTH_REQUIRED'));
+  const signedIn = await provider.dispatch('login', { username: 'fixture', password: 'fixture' });
+  assert.ok(signedIn.account);
+  assert.equal(signedIn.signInRequired, undefined);
+  assert.deepEqual(calls.slice(2).map(call => call.url), ['/', '/ajax/login/', '/']);
+  assert.ok((await provider.dispatch('catalog')).items.length);
+});
+
+test('signing in to such a mirror fails while it keeps showing its sign-in page', async () => {
+  const page = fixture('sign-in');
+  const { provider } = setup([page, page, page]);
+  await assert.rejects(provider.dispatch('login', { username: 'fixture', password: 'fixture' }), failCode('UNSUPPORTED_PROTOCOL'));
+});
+
 test('login validates server account before reporting success', async () => {
   const { provider, calls } = setup([fixture('catalog'), { success: true }, fixture('account')]);
   const status = await provider.dispatch('login', { username: 'fixture', password: 'fixture' });
