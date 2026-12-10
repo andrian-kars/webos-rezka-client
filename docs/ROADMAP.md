@@ -1,0 +1,71 @@
+# Roadmap
+
+Features are modelled on [rezkatv-public](https://github.com/atlet99/rezkatv-public) (version 1.1.29). It is a reference for what to build; the code here is our own. Every site page named below was checked on hdrezka-home.tv in December 2026.
+
+Each step is one release and is done when it has tests, both languages and a check on the TV.
+
+| Step | Feature | Size | Status |
+| --- | --- | --- | --- |
+| 0 | Up-to-date packages | Small | Done |
+| 1 | Genres and sorting | Small | In progress |
+| 2 | Best of the year, and new rows on Home | Small | |
+| 3 | Collections | Medium | |
+| 4 | Player settings | Medium | |
+| 5 | Settings screen | Medium | |
+| 6 | Better search | Medium | |
+| 7 | Series schedule and bookmark lists | Medium | |
+| 8 | Comments | Medium | |
+| 9 | Releases and updates | Medium | |
+| 10 | Older TVs | Large | |
+
+## Steps
+
+### 1. Genres and sorting
+
+Films, Series, Cartoons and Anime get a genre list and four orders: New, Popular, Watching now and Coming soon. The site serves these as `/films/action/` and `?filter=popular|watching|soon`.
+
+### 2. Best of the year, and new rows on Home
+
+A Best mode with genre and year (`/films/best/action/2024/`), and Home rows for Watching now and Coming soon.
+
+### 3. Collections
+
+A menu entry with the site's themed lists, such as Netflix series or Disney films (`/collections/`, 36 per page). Opening one shows its titles in the usual grid.
+
+### 4. Player settings
+
+Playback speed, seek step, subtitle size and position, and a switch for automatic next episode. Speed needs a check on the TV first, as some webOS versions handle it poorly.
+
+### 5. Settings screen
+
+One place for language, default quality, clock, cards per row and the mirror, with a check of which mirrors respond. It takes over the language and mirror controls now on the profile page.
+
+### 6. Better search
+
+Suggestions while typing, and filters by type, genre and year.
+
+### 7. Series schedule and bookmark lists
+
+New episodes of bookmarked series in one place, and creating, renaming and deleting bookmark lists.
+
+### 8. Comments
+
+Comments on film and series pages, hidden until opened because they can contain spoilers.
+
+### 9. Releases and updates
+
+Build and test on GitHub, publish the IPK with each release, tell the user in the app when a new version exists, and offer the app through Homebrew Channel. The repository must be public for the last two.
+
+### 10. Older TVs
+
+A build for webOS 5 and 6 (Chrome 68 and 79); the current one targets Chrome 120. webOS 3 and 4 would need a separate app, so they are not planned.
+
+## Already here
+
+Search, bookmarks, watched episodes, Continue watching, voiceovers, subtitles, quality selection, release schedule, Ukrainian and English, and Magic Remote support.
+
+## Left out on purpose
+
+- **Ignoring TLS errors and faking the host name:** they would let someone on the network read the account password.
+- **Debug console:** webOS already has remote inspection for developers.
+- **HDR:** the site's 4K files are 8-bit SDR, so there is nothing to play.
