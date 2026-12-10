@@ -487,7 +487,7 @@ test('canonical bootstrap rejects unapproved origins before credentials and igno
 });
 
 test('current account header confirms ID plus settings and logout even without a username link', async () => {
-  const expected={id:'91',name:'Пользователь HDRezka',premium:true,premiumDays:17};
+  const expected={id:'91',name:'HDRezka user',premium:true,premiumDays:17};
   assert.deepEqual(parseAccount(fixture('account-current')),expected);
   assert.deepEqual(parseAccount(fixture('account-current').replaceAll('https://hdrezka-home.tv',''),'https://hdrezka-home.tv'),expected);
   assert.throws(()=>parseAccount(fixture('account-current'),'https://rezka.ag'),failCode('UNSUPPORTED_PROTOCOL'));

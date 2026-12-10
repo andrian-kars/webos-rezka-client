@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed, nextTick, ref, useId, watch } from 'vue';
+import { t } from '../i18n';
 type Option = { value: string | number; label: string; disabled?: boolean };
 const props = defineProps<{ modelValue: string | number; options: Option[]; label: string; disabled?: boolean }>();
 const emit = defineEmits<{ 'update:modelValue': [value: string | number]; change: [value: string | number] }>();
@@ -54,12 +55,12 @@ function keydown(event: KeyboardEvent) {
   <div class="tv-select">
     <span class="tv-select-label">{{ label }}</span>
     <button ref="trigger" class="tv-select-trigger" type="button" role="combobox" :aria-label="label" aria-haspopup="listbox" :aria-expanded="opened" :aria-controls="`${id}-options`" :data-value="String(modelValue)" :disabled="unavailable" @click="open">
-      <slot name="trigger"><span>{{ selected?.label || (options.length ? 'Выберите вариант' : 'Нет доступных вариантов') }}</span></slot>
+      <slot name="trigger"><span>{{ selected?.label || (t(options.length ? 'Choose an option' : 'No options available')) }}</span></slot>
     </button>
     <Teleport to="body">
       <div v-if="opened" class="modal-backdrop tv-select-backdrop" data-focus-scope @click.self="close" @keydown="keydown">
         <section ref="popup" class="dialog tv-select-dialog" role="dialog" aria-modal="true" :aria-label="label">
-          <header><h2>{{ label }}</h2><button type="button" :aria-label="`Закрыть выбор: ${label}`" @click="close">×</button></header>
+          <header><h2>{{ label }}</h2><button type="button" :aria-label="t('Close selection: {label}', { label })" @click="close">×</button></header>
           <div :id="`${id}-options`" class="tv-select-options" role="listbox" :aria-label="label">
             <button v-for="option in options" :key="option.value" type="button" role="option" :aria-label="option.label" :aria-selected="option.value === modelValue" :data-value="String(option.value)" :disabled="option.disabled" @click="choose(option)">
               <span>{{ option.label }}</span><span v-if="option.value === modelValue" aria-hidden="true">✓</span>

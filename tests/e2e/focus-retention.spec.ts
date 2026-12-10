@@ -6,11 +6,11 @@ const cards = Array.from({ length: 12 }, (_, index) => ({ id: String(200 + index
 async function login(page: Page) {
   await page.goto('/')
   await page.locator('[data-nav-id="nav-profile"]').click()
-  await expect(page.getByLabel('Логин или e-mail')).toBeFocused()
-  await page.getByLabel('Логин или e-mail').fill('demo@example.test')
-  await page.getByLabel('Пароль', { exact: true }).fill('demo-only')
-  await page.getByRole('button', { name: 'Войти', exact: true }).click()
-  await expect(page.getByRole('button', { name: 'Выйти из аккаунта', exact: true })).toBeVisible()
+  await expect(page.getByLabel('Username or email')).toBeFocused()
+  await page.getByLabel('Username or email').fill('demo@example.test')
+  await page.getByLabel('Password', { exact: true }).fill('demo-only')
+  await page.getByRole('button', { name: 'Sign in', exact: true }).click()
+  await expect(page.getByRole('button', { name: 'Sign out of your account', exact: true })).toBeVisible()
   await page.locator('[data-nav-id="nav-home"]').click()
   await expect(page.locator('[data-nav-id="new-200"]')).toBeVisible()
 }

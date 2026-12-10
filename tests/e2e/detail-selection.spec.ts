@@ -5,11 +5,11 @@ const backend = 'http://127.0.0.1:5174'
 async function detail(page: Page) {
   await page.goto('/')
   await page.locator('[data-nav-id="nav-profile"]').click()
-  await expect(page.getByLabel('Логин или e-mail')).toBeFocused()
-  await page.getByLabel('Логин или e-mail').fill('demo@example.test')
-  await page.getByLabel('Пароль', { exact: true }).fill('demo-only')
-  await page.getByRole('button', { name: 'Войти', exact: true }).click()
-  await expect(page.getByRole('button', { name: 'Выйти из аккаунта', exact: true })).toBeVisible()
+  await expect(page.getByLabel('Username or email')).toBeFocused()
+  await page.getByLabel('Username or email').fill('demo@example.test')
+  await page.getByLabel('Password', { exact: true }).fill('demo-only')
+  await page.getByRole('button', { name: 'Sign in', exact: true }).click()
+  await expect(page.getByRole('button', { name: 'Sign out of your account', exact: true })).toBeVisible()
   await page.locator('[data-nav-id="nav-home"]').click()
   await page.locator('[data-nav-id="continue-100"]').click()
   await expect(page.getByRole('heading', { name: 'Тестовый сериал', exact: true })).toBeVisible()
@@ -19,19 +19,19 @@ test.beforeEach(async ({ request }) => { await request.post(backend + '/api/test
 test('Films contains only movies and a movie card has no season or episodes', async ({ page }) => {
   await page.goto('/')
   await page.locator('[data-nav-id="nav-profile"]').click()
-  await expect(page.getByLabel('Логин или e-mail')).toBeFocused()
-  await page.getByLabel('Логин или e-mail').fill('demo@example.test')
-  await page.getByLabel('Пароль', { exact: true }).fill('demo-only')
-  await page.getByRole('button', { name: 'Войти', exact: true }).click()
-  await expect(page.getByRole('button', { name: 'Выйти из аккаунта', exact: true })).toBeVisible()
+  await expect(page.getByLabel('Username or email')).toBeFocused()
+  await page.getByLabel('Username or email').fill('demo@example.test')
+  await page.getByLabel('Password', { exact: true }).fill('demo-only')
+  await page.getByRole('button', { name: 'Sign in', exact: true }).click()
+  await expect(page.getByRole('button', { name: 'Sign out of your account', exact: true })).toBeVisible()
   await page.locator('[data-nav-id="nav-home"]').click()
   await page.locator('[data-nav-id="nav-films"]').click()
   await expect(page.locator('[data-nav-id="catalog-200"]')).toBeVisible()
   await expect(page.locator('[data-nav-id="catalog-100"]')).toHaveCount(0)
   await page.locator('[data-nav-id="catalog-200"]').click()
   await expect(page.getByRole('heading', { name: 'Тестовый фильм', exact: true })).toBeVisible()
-  await expect(page.getByRole('combobox', { name: 'Сезон', exact: true })).toHaveCount(0)
-  await expect(page.getByRole('region', { name: 'Выбор серии' })).toHaveCount(0)
+  await expect(page.getByRole('combobox', { name: 'Season', exact: true })).toHaveCount(0)
+  await expect(page.getByRole('region', { name: 'Choose an episode' })).toHaveCount(0)
 })
 
 test('fixture metadata covers completed and ongoing series plus a movie', async ({ request }) => {
@@ -53,10 +53,10 @@ test('fixture metadata covers completed and ongoing series plus a movie', async 
 test('detail shows source-labelled ratings, release facts and genres without poster overlays', async ({ page }) => {
   await detail(page)
   await expect(page.locator('.detail-original-title')).toHaveText('Test Series')
-  await expect(page.getByRole('list', { name: 'Рейтинги' }).getByRole('listitem')).toHaveText(['IMDb8.412 345 голосов', 'Кинопоиск7.92 345 голосов', 'HDRezka8.2456 голосов'])
+  await expect(page.getByRole('list', { name: 'Ratings' }).getByRole('listitem')).toHaveText(['IMDb8.4Votes: 12 345', 'Kinopoisk7.9Votes: 2 345', 'HDRezka8.2Votes: 456'])
   await expect(page.locator('.detail-artwork .detail-rating')).toHaveCount(0)
-  await expect(page.locator('.detail-facts dd')).toHaveText(['15 сентября 2024 года', '2022–2024', 'Завершён', 'США, Канада', '45 мин', '16+'])
-  await expect(page.getByRole('list', { name: 'Жанры' }).getByRole('listitem')).toHaveText(['Драма'])
+  await expect(page.locator('.detail-facts dd')).toHaveText(['15 сентября 2024 года', '2022–2024', 'Ended', 'США, Канада', '45 мин', '16+'])
+  await expect(page.getByRole('list', { name: 'Genres' }).getByRole('listitem')).toHaveText(['Драма'])
   await page.screenshot({ path: test.info().outputPath('detail-metadata.png') })
   await page.keyboard.press('Escape')
   await expect(page.locator('[data-nav-id="continue-100"]')).toBeFocused()
@@ -73,31 +73,31 @@ test('ongoing summary survives voice reloads and a movie cannot inherit series f
   })
   await page.goto('/')
   await page.locator('[data-nav-id="new-400"]').click()
-  await expect(page.locator('.detail-facts dd')).toContainText(['2022–…', 'Выходит'])
-  await expect(page.getByRole('list', { name: 'Рейтинги' }).getByRole('listitem')).toHaveText(['IMDb7.5'])
+  await expect(page.locator('.detail-facts dd')).toContainText(['2022–…', 'Ongoing'])
+  await expect(page.getByRole('list', { name: 'Ratings' }).getByRole('listitem')).toHaveText(['IMDb7.5'])
   await page.locator('[data-nav-id="episode-1-2"]').click()
-  await chooseTvOption(page, page.getByRole('combobox', { name: 'Озвучка', exact: true }), '2')
+  await chooseTvOption(page, page.getByRole('combobox', { name: 'Voiceover', exact: true }), '2')
   await expect(page.locator('.title-detail')).toHaveAttribute('aria-busy', 'false')
-  await expect(page.locator('.detail-facts dd')).toContainText(['2022–…', 'Выходит'])
+  await expect(page.locator('.detail-facts dd')).toContainText(['2022–…', 'Ongoing'])
   await expect(page.locator('[data-nav-id="episode-1-2"]')).toHaveAttribute('aria-pressed', 'true')
   await page.keyboard.press('Escape')
   await page.locator('[data-nav-id="new-200"]').click()
   await expect(page.locator('.detail-original-title')).toHaveText('Test Movie')
   await expect(page.locator('.detail-facts dd')).toHaveText(['10 мая 2026 года', 'Франция', '124 мин', '18+'])
-  await expect(page.getByRole('list', { name: 'Рейтинги' })).toContainText('World Art')
-  await expect(page.getByRole('region', { name: 'Выбор серии' })).toHaveCount(0)
+  await expect(page.getByRole('list', { name: 'Ratings' })).toContainText('World Art')
+  await expect(page.getByRole('region', { name: 'Choose an episode' })).toHaveCount(0)
 })
 
 for (const summary of [
-  { meta: '2020–2024 · Сериал', status: 'Сериал завершен', state: 'Завершён', years: '2020–2024' },
+  { meta: '2020–2024 · Сериал', status: 'Сериал завершен', state: 'Ended', years: '2020–2024' },
   { meta: '2020–2024 · Сериал', status: '', state: '', years: '2020–2024' },
   { meta: '2020–2024 · Сериал', status: 'Сериал не завершен', state: '', years: '2020–2024' },
   { meta: '2020–2024 · Сериал', status: '1 сезон завершен', state: '', years: '2020–2024' },
-  { meta: '2022 - ... · Сериал', status: 'Сериал не завершен', state: 'Выходит', years: '2022–…' },
-  { meta: '2022 - ... · Сериал', status: '1 сезон завершен', state: 'Выходит', years: '2022–…' },
-  { meta: '2020–2024 · Сериал', status: 'Завершен (все серии)', state: 'Завершён', years: '2020–2024' },
-  { meta: '2020–2024 · Сериал', status: 'проект завершен', state: 'Завершён', years: '2020–2024' },
-  { meta: '2022 - ... · Сериал', status: '', state: 'Выходит', years: '2022–…' },
+  { meta: '2022 - ... · Сериал', status: 'Сериал не завершен', state: 'Ongoing', years: '2022–…' },
+  { meta: '2022 - ... · Сериал', status: '1 сезон завершен', state: 'Ongoing', years: '2022–…' },
+  { meta: '2020–2024 · Сериал', status: 'Завершен (все серии)', state: 'Ended', years: '2020–2024' },
+  { meta: '2020–2024 · Сериал', status: 'проект завершен', state: 'Ended', years: '2020–2024' },
+  { meta: '2022 - ... · Сериал', status: '', state: 'Ongoing', years: '2022–…' },
   { meta: '2024 · Сериал', status: '1 сезон, 2 серия', state: '', years: '' },
 ]) test(`sparse details use only explicit summary state: ${summary.meta}, ${summary.status || 'no state'}`, async ({ page }) => {
   await page.route('**/api/rpc', async route => {
@@ -116,8 +116,8 @@ for (const summary of [
   await expect(page.getByRole('heading', { name: 'Тестовый сериал', exact: true })).toBeVisible()
   await expect(page.locator('.detail-facts dd')).toHaveText([summary.years, summary.state].filter(Boolean))
   await expect(page.locator('.detail-original-title')).toHaveCount(0)
-  await expect(page.getByRole('list', { name: 'Рейтинги' })).toHaveCount(0)
-  await expect(page.getByRole('list', { name: 'Жанры' })).toHaveCount(0)
+  await expect(page.getByRole('list', { name: 'Ratings' })).toHaveCount(0)
+  await expect(page.getByRole('list', { name: 'Genres' })).toHaveCount(0)
   if (!summary.years) await expect(page.locator('.detail-facts')).toHaveCount(0)
 })
 
@@ -130,19 +130,19 @@ test('card owns episode and voice while the player owns subtitles', async ({ pag
   })
   await detail(page)
   await page.locator('[data-nav-id="episode-1-2"]').click()
-  await chooseTvOption(page, page.getByRole('combobox', { name: 'Озвучка', exact: true }), '2')
+  await chooseTvOption(page, page.getByRole('combobox', { name: 'Voiceover', exact: true }), '2')
   await expect(page.locator('[data-nav-id="episode-1-2"]')).toHaveAttribute('aria-pressed', 'true')
-  await expect(page.getByRole('combobox', { name: 'Субтитры', exact: true })).toHaveCount(0)
+  await expect(page.getByRole('combobox', { name: 'Subtitles', exact: true })).toHaveCount(0)
   await expect.poll(() => requests.at(-1)?.translatorId).toBe('2')
   expect(requests.at(-1)).toMatchObject({ id: '100', translatorId: '2', season: 1, episode: 2 })
   const before = requests.length
   await page.locator('[data-nav-id="detail-play"]').click()
   await expect.poll(() => page.locator('video').evaluate(v => (v as HTMLVideoElement).readyState)).toBeGreaterThanOrEqual(2)
-  const subtitles = page.locator('.player').getByRole('combobox', { name: 'Субтитры', exact: true })
+  const subtitles = page.locator('.player').getByRole('combobox', { name: 'Subtitles', exact: true })
   await chooseTvOption(page, subtitles, 'ru')
   await expect.poll(() => page.locator('video').evaluate(element => element.textTracks[0]?.mode)).toBe('showing')
   expect(requests).toHaveLength(before)
-  await expect(page.locator('.player').getByRole('combobox', { name: /Озвучка|Сезон|Серия/ })).toHaveCount(0)
+  await expect(page.locator('.player').getByRole('combobox', { name: /Voiceover|Season|Episode/ })).toHaveCount(0)
   await expect(subtitles).toHaveAttribute('data-value', 'ru')
 })
 
@@ -166,12 +166,12 @@ test('late subtitle metadata cannot overwrite a newer episode and a failed sourc
   })
   await detail(page); await started
   await page.locator('[data-nav-id="episode-1-2"]').click()
-  await expect(page.getByRole('button', { name: 'Повторить загрузку видео' })).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Retry loading the video' })).toBeVisible()
   release(); fail = false
-  await page.getByRole('button', { name: 'Повторить загрузку видео' }).click()
+  await page.getByRole('button', { name: 'Retry loading the video' }).click()
   await page.locator('[data-nav-id="detail-play"]').click()
   await expect.poll(() => page.locator('video').evaluate(v => (v as HTMLVideoElement).readyState)).toBeGreaterThanOrEqual(2)
-  await page.getByRole('combobox', { name: 'Субтитры', exact: true }).click()
+  await page.getByRole('combobox', { name: 'Subtitles', exact: true }).click()
   await expect(page.getByRole('option', { name: 'Русские', exact: true })).toBeVisible()
   await expect(page.getByRole('option', { name: 'Старые субтитры' })).toHaveCount(0)
 })
@@ -187,7 +187,7 @@ test('starting another episode replaces the one series resume point', async ({ p
   await page.locator('[data-nav-id="episode-1-1"]').click()
   await page.locator('[data-nav-id="detail-play"]').click()
   await expect.poll(() => page.locator('video').evaluate(v => (v as HTMLVideoElement).readyState)).toBeGreaterThanOrEqual(2)
-  await expect(page.getByRole('dialog', { name: 'Продолжить просмотр?' })).toHaveCount(0)
+  await expect(page.getByRole('dialog', { name: 'Continue watching?' })).toHaveCount(0)
 })
 
 test('opening and closing another dialog cancels an in-flight Watch intent', async ({ page }) => {
@@ -203,7 +203,7 @@ test('opening and closing another dialog cancels an in-flight Watch intent', asy
   await expect(page.getByRole('dialog')).toBeVisible()
   await page.keyboard.press('Escape')
   release()
-  await expect(page.getByRole('combobox', { name: 'Озвучка', exact: true })).toBeEnabled()
+  await expect(page.getByRole('combobox', { name: 'Voiceover', exact: true })).toBeEnabled()
   await expect(page.locator('.player')).toHaveCount(0)
   await expect(page.getByRole('dialog')).toHaveCount(0)
 })
@@ -220,8 +220,8 @@ test('an explicit episode zero remains selectable and reaches the player', async
   await page.locator('[data-nav-id="episode-1-0"]').click()
   await page.locator('[data-nav-id="detail-play"]').click()
   await expect.poll(() => page.locator('video').evaluate(v => (v as HTMLVideoElement).readyState)).toBeGreaterThanOrEqual(2)
-  await expect(page.locator('.player-heading')).toContainText('Серия 0')
-  await expect(page.getByRole('dialog', { name: 'Продолжить просмотр?' })).toHaveCount(0)
+  await expect(page.locator('.player-heading')).toContainText('Episode 0')
+  await expect(page.getByRole('dialog', { name: 'Continue watching?' })).toHaveCount(0)
 })
 
 test('long detail metadata wraps inside the content area without horizontal scrolling', async ({ page }) => {

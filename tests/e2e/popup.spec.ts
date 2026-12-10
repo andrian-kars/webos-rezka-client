@@ -3,22 +3,22 @@ import { test, expect, type Page } from '@playwright/test'
 async function login(page: Page) {
   await page.goto('/')
   await page.locator('[data-nav-id="nav-profile"]').click()
-  await expect(page.getByLabel('Логин или e-mail')).toBeFocused()
-  await page.getByLabel('Логин или e-mail').fill('demo@example.test')
-  await page.getByLabel('Пароль', { exact: true }).fill('demo-only')
-  await page.getByRole('button', { name: 'Войти', exact: true }).click()
-  await expect(page.getByRole('button', { name: 'Выйти из аккаунта', exact: true })).toBeVisible()
+  await expect(page.getByLabel('Username or email')).toBeFocused()
+  await page.getByLabel('Username or email').fill('demo@example.test')
+  await page.getByLabel('Password', { exact: true }).fill('demo-only')
+  await page.getByRole('button', { name: 'Sign in', exact: true }).click()
+  await expect(page.getByRole('button', { name: 'Sign out of your account', exact: true })).toBeVisible()
   await page.locator('[data-nav-id="nav-home"]').click()
-  await expect(page.getByRole('heading', { name: 'Что посмотрим сегодня?' })).toBeVisible()
+  await expect(page.getByRole('heading', { name: 'What shall we watch today?' })).toBeVisible()
 }
 test.beforeEach(async ({ request }) => { await request.post('http://127.0.0.1:5174/api/test/reset') })
 
 test('TV popup consumes Back, restores trigger focus, and can reopen to choose', async ({ page }) => {
   await login(page)
   await page.locator('[data-nav-id="continue-100"]').click()
-  const trigger = page.getByRole('combobox', { name: 'Озвучка', exact: true })
+  const trigger = page.getByRole('combobox', { name: 'Voiceover', exact: true })
   await trigger.click()
-  const popup = page.getByRole('dialog', { name: 'Озвучка', exact: true })
+  const popup = page.getByRole('dialog', { name: 'Voiceover', exact: true })
   await expect(popup).toBeVisible({ timeout: 1000 })
   await page.keyboard.press('Escape')
   await expect(popup).toHaveCount(0)
@@ -39,7 +39,7 @@ test('TV popup consumes Back, restores trigger focus, and can reopen to choose',
 test('sidebar puts bookmarks below search and has one bottom Profile action', async ({ page }) => {
   await login(page)
   expect(await page.locator('.sidebar button').evaluateAll(items => items.map(item => (item as HTMLElement).dataset.navId))).toEqual(['nav-home', 'nav-search', 'nav-bookmarks', 'nav-films', 'nav-series', 'nav-cartoons', 'nav-animation', 'nav-profile'])
-  await expect(page.locator('.sidebar-account strong')).toHaveText('Профиль')
+  await expect(page.locator('.sidebar-account strong')).toHaveText('Profile')
   await expect(page.locator('.sidebar-footer button')).toHaveCount(1)
   await expect(page.locator('[data-nav-id="nav-profile"]')).toBeEnabled()
   await page.locator('[data-nav-id="nav-search"]').focus()
@@ -59,7 +59,7 @@ for (const moved of [false, true]) test(`TV popup deferred focus ${moved ? 'resp
   })
   await login(page)
   await page.locator('[data-nav-id="continue-100"]').click()
-  const trigger = page.getByRole('combobox', { name: 'Озвучка', exact: true })
+  const trigger = page.getByRole('combobox', { name: 'Voiceover', exact: true })
   await trigger.click()
   await page.getByRole('option', { name: 'Оригинал', exact: true }).click()
   await requested

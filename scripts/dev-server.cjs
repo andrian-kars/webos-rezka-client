@@ -42,7 +42,7 @@ function createDevServer({ dispatch, fixture, mediaFile }) {
       try { payload = JSON.parse(Buffer.concat(chunks).toString('utf8')); }
       catch { json(400, { error: 'Invalid JSON' }); return; }
       json(200, await dispatch(payload));
-    } catch { if (!res.headersSent) json(500, { returnValue: false, errorCode: 'INTERNAL_ERROR', errorText: 'Ошибка локального сервиса.', retryable: true }); }
+    } catch { if (!res.headersSent) json(500, { returnValue: false, errorCode: 'INTERNAL_ERROR', errorText: 'Local service error.', retryable: true }); }
   });
 }
 module.exports = { createDevServer };

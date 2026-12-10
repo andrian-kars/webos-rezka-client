@@ -310,7 +310,7 @@ test('RPC allowlist dispatches person, trailer, and partRatings while still reje
   assert.deepEqual(await rpc({ method: 'unknown', params: {} }), {
     returnValue: false,
     errorCode: 'INVALID_INPUT',
-    errorText: 'Проверьте введённые данные.',
+    errorText: 'Check the data you entered.',
     retryable: false,
   });
   assert.deepEqual(seen.map(call => call.method), ['person', 'trailer', 'partRatings']);

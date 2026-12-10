@@ -9,7 +9,7 @@
   "largeIcon": "large-icon.png",
   "splashBackground": "splash-background.png",
   "iconColor": "#101116",
-  "appDescription": "Неофициальный клиент HDRezka для webOS TV",
+  "appDescription": "Unofficial HDRezka client for webOS TV",
   "resolution": "1920x1080",
   "requiredMemory": 64,
   "requiredACG": [],

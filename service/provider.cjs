@@ -23,7 +23,7 @@ function capturedAt(params) {
   let time;
   if (params.updatedAt !== undefined) {
     time = typeof params.updatedAt === 'string' ? Date.parse(params.updatedAt) : NaN;
-    if (!Number.isFinite(time)) throw p.fail('INVALID_INPUT', 'Некорректное время снимка позиции.');
+    if (!Number.isFinite(time)) throw p.fail('INVALID_INPUT', 'Invalid position timestamp.');
   } else {
     const match = typeof params.saveId === 'string' && params.saveId.match(/^(\d{13})-[a-z0-9.]{1,64}$/i);
     if (!match) return undefined;
@@ -31,27 +31,27 @@ function capturedAt(params) {
   }
   return new Date(time).toISOString();
 }
-function id(value, name = 'id') {
-  if (typeof value !== 'string' || !/^\d{1,16}$/.test(value) || Number(value) <= 0) throw p.fail('INVALID_INPUT', `Некорректный ${name}.`);
+function id(value) {
+  if (typeof value !== 'string' || !/^\d{1,16}$/.test(value) || Number(value) <= 0) throw p.fail('INVALID_INPUT', 'Invalid identifier.');
   return value;
 }
 function pageNumber(value = 1) {
-  if (!Number.isInteger(value) || value < 1 || value > MAX_PAGES) throw p.fail('INVALID_INPUT', 'Недопустимый номер страницы.');
+  if (!Number.isInteger(value) || value < 1 || value > MAX_PAGES) throw p.fail('INVALID_INPUT', 'Invalid page number.');
   return value;
 }
 function resolveSubtitleHost(hostname, lookup) {
   return new Promise((resolve, reject) => lookup(hostname, { all: true, verbatim: true }, (error, answers) => {
-    if (error) { reject(p.fail('NETWORK_ERROR', 'Не удалось найти сервер субтитров.', true)); return; }
+    if (error) { reject(p.fail('NETWORK_ERROR', 'Could not find the subtitle server.', true)); return; }
     if (!Array.isArray(answers) || !answers.length || answers.some(({ address, family }) => {
       const type = family === 4 ? 'ipv4' : family === 6 ? 'ipv6' : '';
       return !type || isIP(address) !== family || family === 6 && !globalIPv6.check(address, 'ipv6') || blockedAddresses[type].check(address, type);
-    })) { reject(p.fail('BLOCKED_URL', 'Адрес сервера субтитров запрещён.')); return; }
+    })) { reject(p.fail('BLOCKED_URL', 'The subtitle server address is not allowed.')); return; }
     resolve(answers[0]);
   }));
 }
 async function fetchSubtitle(address, lookup) {
   const original = new URL(address);
-  if (original.protocol !== 'https:' || original.username || original.password || original.hash || original.port || isIP(original.hostname) || /(?:^|\.)(localhost|local|internal)$/i.test(original.hostname)) throw p.fail('BLOCKED_URL', 'Недопустимый адрес субтитров.');
+  if (original.protocol !== 'https:' || original.username || original.password || original.hash || original.port || isIP(original.hostname) || /(?:^|\.)(localhost|local|internal)$/i.test(original.hostname)) throw p.fail('BLOCKED_URL', 'Invalid subtitle address.');
   const destination = await resolveSubtitleHost(original.hostname, lookup);
   const pinnedLookup = (hostname, options, callback) => {
     if (typeof options === 'function') { callback = options; options = {}; }
@@ -64,32 +64,32 @@ async function fetchSubtitle(address, lookup) {
   for (let redirects = 0; ; redirects++) {
     const result = await new Promise((resolve, reject) => {
       let req, settled = false;
-      const timer = setTimeout(() => { finish(p.fail('TIMEOUT', 'Загрузка субтитров заняла слишком много времени.', true)); req?.destroy(); }, Math.max(1, deadline - Date.now()));
+      const timer = setTimeout(() => { finish(p.fail('TIMEOUT', 'Loading the subtitles took too long.', true)); req?.destroy(); }, Math.max(1, deadline - Date.now()));
       const finish = (error, value) => { if (!settled) { settled = true; clearTimeout(timer); error ? reject(error) : resolve(value); } };
       req = https.get(url, { rejectUnauthorized: true, lookup: pinnedLookup, headers: { Accept: 'text/vtt,application/x-subrip,text/plain', 'Accept-Encoding': 'identity' } }, res => {
         if ([301, 302, 303, 307, 308].includes(res.statusCode)) {
           finish(null, { location: res.headers.location }); res.destroy(); return;
         }
-        if (res.statusCode !== 200) { finish(p.fail('HTTP_ERROR', 'Сервер не предоставил субтитры.', res.statusCode >= 500)); res.destroy(); return; }
-        if (res.headers['content-encoding'] && res.headers['content-encoding'] !== 'identity') { finish(p.fail('UNSUPPORTED_PROTOCOL', 'Неожиданное сжатие субтитров.')); res.destroy(); return; }
-        if (Number(res.headers['content-length']) > 1024 * 1024) { finish(p.fail('RESPONSE_TOO_LARGE', 'Файл субтитров превышает 1 МБ.')); res.destroy(); return; }
+        if (res.statusCode !== 200) { finish(p.fail('HTTP_ERROR', 'The server did not provide the subtitles.', res.statusCode >= 500)); res.destroy(); return; }
+        if (res.headers['content-encoding'] && res.headers['content-encoding'] !== 'identity') { finish(p.fail('UNSUPPORTED_PROTOCOL', 'Unexpected subtitle compression.')); res.destroy(); return; }
+        if (Number(res.headers['content-length']) > 1024 * 1024) { finish(p.fail('RESPONSE_TOO_LARGE', 'The subtitle file is larger than 1 MB.')); res.destroy(); return; }
         let size = 0; const chunks = [];
         res.on('data', chunk => {
           size += chunk.length;
-          if (size > 1024 * 1024) { finish(p.fail('RESPONSE_TOO_LARGE', 'Файл субтитров превышает 1 МБ.')); res.destroy(); return; }
+          if (size > 1024 * 1024) { finish(p.fail('RESPONSE_TOO_LARGE', 'The subtitle file is larger than 1 MB.')); res.destroy(); return; }
           chunks.push(chunk);
         });
         res.on('end', () => finish(null, { text: Buffer.concat(chunks).toString('utf8') }));
-        res.on('aborted', () => finish(p.fail('NETWORK_ERROR', 'Загрузка субтитров прервана.', true)));
-        res.on('error', () => finish(p.fail('NETWORK_ERROR', 'Не удалось загрузить субтитры.', true)));
+        res.on('aborted', () => finish(p.fail('NETWORK_ERROR', 'Loading the subtitles was interrupted.', true)));
+        res.on('error', () => finish(p.fail('NETWORK_ERROR', 'Could not load the subtitles.', true)));
       });
-      req.on('error', error => finish(p.fail(/CERT|SSL|TLS/.test(error.code || '') ? 'TLS_ERROR' : 'NETWORK_ERROR', 'Не удалось установить защищённое соединение для субтитров.', true)));
+      req.on('error', error => finish(p.fail(/CERT|SSL|TLS/.test(error.code || '') ? 'TLS_ERROR' : 'NETWORK_ERROR', 'Could not establish a secure connection for the subtitles.', true)));
     });
     if (result.text !== undefined) return p.subtitleText(result.text);
-    if (redirects >= 2) throw p.fail('REDIRECT_LIMIT', 'Слишком много перенаправлений субтитров.');
+    if (redirects >= 2) throw p.fail('REDIRECT_LIMIT', 'Too many subtitle redirects.');
     let next;
-    try { next = new URL(result.location, url); } catch { throw p.fail('BLOCKED_URL', 'Некорректное перенаправление субтитров.'); }
-    if (!result.location || next.origin !== original.origin || next.username || next.password || next.hash) throw p.fail('BLOCKED_URL', 'Перенаправление субтитров за пределы исходного сервера запрещено.');
+    try { next = new URL(result.location, url); } catch { throw p.fail('BLOCKED_URL', 'Invalid subtitle redirect.'); }
+    if (!result.location || next.origin !== original.origin || next.username || next.password || next.hash) throw p.fail('BLOCKED_URL', 'Subtitle redirects outside the original server are not allowed.');
     url = next;
   }
 }
@@ -119,7 +119,7 @@ function createProvider({ transport, progressFile, lookup = dnsLookup }) {
   const sessionContext = () => ({ epoch: sessionEpoch, generation: transport.generation, mirror: transport.mirror });
   const isCurrentSession = context => context && context.epoch === sessionEpoch && context.generation === transport.generation && context.mirror === transport.mirror;
   function checkSession(context) {
-    if (!isCurrentSession(context)) throw p.fail('SESSION_CHANGED', 'Сессия изменилась. Повторите действие.', true);
+    if (!isCurrentSession(context)) throw p.fail('SESSION_CHANGED', 'The session changed. Please try again.', true);
   }
   async function request(path, options, canonicalContext) {
     const context = canonicalContext || sessionContext();
@@ -128,14 +128,14 @@ function createProvider({ transport, progressFile, lookup = dnsLookup }) {
     checkSession(context);
     // Validate challenge bodies before status, including HTML interstitials returned with HTTP 200.
     p.document(response.body);
-    if (response.status === 401) throw p.fail('AUTH_REQUIRED', 'Требуется вход в аккаунт.');
-    if (response.status < 200 || response.status >= 300) throw p.fail('HTTP_ERROR', `Сервер вернул HTTP ${response.status}.`, response.status >= 500 || response.status === 429);
+    if (response.status === 401) throw p.fail('AUTH_REQUIRED', 'You need to sign in to your account.');
+    if (response.status < 200 || response.status >= 300) throw p.fail('HTTP_ERROR', `The server returned HTTP ${response.status}.`, response.status >= 500 || response.status === 429);
     if (canonicalContext) {
       // Only the public root bootstrap may choose a canonical mirror, before any login form.
       p.siteDocument(response.body);
       let final;
-      try { final = new URL(response.url); } catch { throw p.fail('UNSUPPORTED_PROTOCOL', 'Сервер не сообщил адрес зеркала.'); }
-      if (final.username || final.password || final.hash) throw p.fail('BLOCKED_URL', 'Некорректный адрес зеркала.');
+      try { final = new URL(response.url); } catch { throw p.fail('UNSUPPORTED_PROTOCOL', 'The server did not report the mirror address.'); }
+      if (final.username || final.password || final.hash) throw p.fail('BLOCKED_URL', 'Invalid mirror address.');
       if (final.origin !== transport.mirror) {
         // setMirror revalidates HTTPS and the transport's approved-host list.
         transport.setMirror(final.origin);
@@ -150,31 +150,31 @@ function createProvider({ transport, progressFile, lookup = dnsLookup }) {
   async function json(path, form, referer = transport.mirror + '/') {
     const body = await request(path, { method: 'POST', form, headers: { 'X-Requested-With': 'XMLHttpRequest', Referer: referer } });
     let data;
-    try { data = JSON.parse(body); } catch { throw p.fail('UNSUPPORTED_PROTOCOL', 'Ожидался JSON-ответ сервера.'); }
-    if (!data || typeof data !== 'object' || Array.isArray(data) || typeof data.success !== 'boolean') throw p.fail('UNSUPPORTED_PROTOCOL', 'Сервер не подтвердил результат операции.');
-    if (!data.success) throw p.fail(/авториз|войти|login|парол|need_auth/i.test(String(data.message || '')) ? 'AUTH_REQUIRED' : 'SERVER_REJECTED', 'Сервер отклонил операцию. Проверьте вход и доступность контента.');
+    try { data = JSON.parse(body); } catch { throw p.fail('UNSUPPORTED_PROTOCOL', 'A JSON response was expected from the server.'); }
+    if (!data || typeof data !== 'object' || Array.isArray(data) || typeof data.success !== 'boolean') throw p.fail('UNSUPPORTED_PROTOCOL', 'The server did not confirm the result of the action.');
+    if (!data.success) throw p.fail(/авториз|войти|login|парол|need_auth/i.test(String(data.message || '')) ? 'AUTH_REQUIRED' : 'SERVER_REJECTED', 'The server rejected the action. Check your sign-in and whether the title is available.');
     return data;
   }
   function rememberAccount(html) {
     const account = p.parseAccount(html, transport.mirror);
     if (verifiedAccount && (verifiedAccount.id !== account?.id || !isCurrentSession(verifiedContext))) invalidateSession();
-    if (account && account.id === verifiedAccount?.id && account.name === 'Пользователь HDRezka') account.name = verifiedAccount.name;
+    if (account && account.id === verifiedAccount?.id && account.name === 'HDRezka user') account.name = verifiedAccount.name;
     verifiedAccount = account;
     verifiedContext = account ? sessionContext() : null;
     return account;
   }
   async function authenticated(path) {
     const html = await request(path);
-    if (!rememberAccount(html)) throw p.fail('AUTH_REQUIRED', 'Требуется вход в аккаунт.');
+    if (!rememberAccount(html)) throw p.fail('AUTH_REQUIRED', 'You need to sign in to your account.');
     return html;
   }
   const statusFrom = html => {
     const account = rememberAccount(html);
-    return { account, mirror: transport.mirror, capabilities: { progress: !!account && !!localProgress, episodeSync: !!account && !!localProgress, watched: !!account }, warnings: ['Точная позиция сохраняется на этом устройстве; текущая серия — в аккаунте HDRezka.'] };
+    return { account, mirror: transport.mirror, capabilities: { progress: !!account && !!localProgress, episodeSync: !!account && !!localProgress, watched: !!account }, warnings: ['The exact position is saved on this device; the current episode is saved in your HDRezka account.'] };
   };
   async function status(context = sessionContext()) {
     const state = statusFrom(await request('/', undefined, context));
-    if (state.account?.name === 'Пользователь HDRezka') {
+    if (state.account?.name === 'HDRezka user') {
       try {
         const html = await authenticated('/settings/');
         checkSession(context);
@@ -184,14 +184,14 @@ function createProvider({ transport, progressFile, lookup = dnsLookup }) {
       } catch (error) {
         if (error.code === 'AUTH_REQUIRED') throw error;
         checkSession(context);
-        state.warnings.push('Не удалось загрузить имя аккаунта. Обновите состояние позже.');
+        state.warnings.push('Could not load the account name. Refresh later.');
       }
     }
     return state;
   }
   function listingPath(base, page) { return page > 1 ? `${base}page/${page}/` : base; }
   async function bookmarks(listId, page = 1) {
-    const base = listId === undefined ? '/favorites/' : `/favorites/${id(listId, 'список')}/`;
+    const base = listId === undefined ? '/favorites/' : `/favorites/${id(listId)}/`;
     return p.parsePage(await authenticated(listingPath(base, pageNumber(page))), transport.mirror, page);
   }
   async function membership(listId, postId, context) {
@@ -202,7 +202,7 @@ function createProvider({ transport, progressFile, lookup = dnsLookup }) {
       if (result.items.some(item => item.id === postId)) return true;
       if (!result.hasMore) return false;
     }
-    throw p.fail('UNSUPPORTED_PROTOCOL', 'Список слишком велик для безопасной проверки закладки.');
+    throw p.fail('UNSUPPORTED_PROTOCOL', 'The list is too large to check the bookmark safely.');
   }
   async function recent() {
     const items = p.parseContinue(await authenticated('/continue/'), transport.mirror);
@@ -222,7 +222,7 @@ function createProvider({ transport, progressFile, lookup = dnsLookup }) {
     return local ? { ...remote, ...local, url: remote.url, saveId: remote.saveId } : { ...remote, position: null, positionSource: 'unavailable' };
   }
   async function dispatch(method, params = {}) {
-    if (!params || typeof params !== 'object' || Array.isArray(params)) throw p.fail('INVALID_INPUT', 'Некорректные параметры.');
+    if (!params || typeof params !== 'object' || Array.isArray(params)) throw p.fail('INVALID_INPUT', 'Invalid parameters.');
     switch (method) {
       case 'status': return status();
       case 'configure':
@@ -231,7 +231,7 @@ function createProvider({ transport, progressFile, lookup = dnsLookup }) {
         return status();
       case 'login': {
         invalidateSession();
-        if (typeof params.username !== 'string' || !params.username.trim() || params.username.length > 320 || typeof params.password !== 'string' || !params.password || params.password.length > 1024) throw p.fail('INVALID_INPUT', 'Введите логин и пароль.');
+        if (typeof params.username !== 'string' || !params.username.trim() || params.username.length > 320 || typeof params.password !== 'string' || !params.password || params.password.length > 1024) throw p.fail('INVALID_INPUT', 'Enter your username and password.');
         // Establish the site's challenge cookies before posting credentials.
         const context = sessionContext();
         await request('/', undefined, context);
@@ -240,7 +240,7 @@ function createProvider({ transport, progressFile, lookup = dnsLookup }) {
         checkSession(context);
         const verified = await status(context);
         checkSession(context);
-        if (!verified.account) throw p.fail('AUTH_REQUIRED', 'Сервер не подтвердил вход.');
+        if (!verified.account) throw p.fail('AUTH_REQUIRED', 'The server did not confirm the sign-in.');
         await transport.saveSession();
         checkSession(context);
         return verified;
@@ -252,14 +252,14 @@ function createProvider({ transport, progressFile, lookup = dnsLookup }) {
       case 'catalog': {
         const page = pageNumber(params.page);
         const category = params.category || '';
-        if (!['', 'films', 'series', 'cartoons', 'animation'].includes(category) || ![undefined, 'new', 'popular'].includes(params.sort)) throw p.fail('INVALID_INPUT', 'Неизвестная категория или сортировка.');
+        if (!['', 'films', 'series', 'cartoons', 'animation'].includes(category) || ![undefined, 'new', 'popular'].includes(params.sort)) throw p.fail('INVALID_INPUT', 'Unknown category or sort order.');
         const base = category ? `/${category}/` : '/';
         const path = listingPath(base, page) + (params.sort === 'popular' ? '?filter=popular' : '');
         return p.parsePage(await request(path), transport.mirror, page);
       }
       case 'search': {
         const page = pageNumber(params.page);
-        if (typeof params.query !== 'string' || params.query.trim().length < 1 || params.query.length > 200) throw p.fail('INVALID_INPUT', 'Введите поисковый запрос до 200 символов.');
+        if (typeof params.query !== 'string' || params.query.trim().length < 1 || params.query.length > 200) throw p.fail('INVALID_INPUT', 'Enter a search of up to 200 characters.');
         const query = new URLSearchParams({ do: 'search', subaction: 'search', q: params.query.trim(), page: String(page) });
         return p.parsePage(await request(`/search/?${query}`), transport.mirror, page);
       }
@@ -269,10 +269,10 @@ function createProvider({ transport, progressFile, lookup = dnsLookup }) {
         const details = p.parseDetails(html, url, transport.mirror);
         if (params.translatorId !== undefined) {
           const selection = p.translatorSelection(params.translatorId);
-          if (!details.translators.some(item => item.id === params.translatorId)) throw p.fail('INVALID_INPUT', 'Эта озвучка недоступна.');
+          if (!details.translators.some(item => item.id === params.translatorId)) throw p.fail('INVALID_INPUT', 'This voiceover is not available.');
           if (details.type === 'series' && details.selectedTranslatorId !== params.translatorId) {
             const data = await json('/ajax/get_cdn_series/', { id: details.id, translator_id: selection.providerId, action: 'get_episodes' });
-            if (typeof data.episodes !== 'string' || (data.seasons !== false && typeof data.seasons !== 'string')) throw p.fail('UNSUPPORTED_PROTOCOL', 'Сервер не предоставил список серий.');
+            if (typeof data.episodes !== 'string' || (data.seasons !== false && typeof data.seasons !== 'string')) throw p.fail('UNSUPPORTED_PROTOCOL', 'The server did not provide the episode list.');
             details.episodes = p.applyWatched(p.parseEpisodes((data.seasons || '') + data.episodes), html);
           }
           details.selectedTranslatorId = params.translatorId;
@@ -285,12 +285,12 @@ function createProvider({ transport, progressFile, lookup = dnsLookup }) {
       }
       case 'partRatings': {
         const context = sessionContext();
-        if (!Array.isArray(params.parts) || params.parts.length < 1 || params.parts.length > 20) throw p.fail('INVALID_INPUT', 'Выберите от 1 до 20 частей франшизы.');
+        if (!Array.isArray(params.parts) || params.parts.length < 1 || params.parts.length > 20) throw p.fail('INVALID_INPUT', 'Choose 1 to 20 franchise parts.');
         const validated = params.parts.map(part => {
-          if (!part || typeof part !== 'object' || Array.isArray(part)) throw p.fail('INVALID_INPUT', 'Некорректная часть франшизы.');
+          if (!part || typeof part !== 'object' || Array.isArray(part)) throw p.fail('INVALID_INPUT', 'Invalid franchise part.');
           const postId = id(part.id);
           const url = p.contentUrl(part.url, transport.mirror);
-          if (new URL(url).pathname.match(/\/(\d+)-[^/]+\.html$/)?.[1] !== postId) throw p.fail('INVALID_INPUT', 'Фильм не соответствует ссылке.');
+          if (new URL(url).pathname.match(/\/(\d+)-[^/]+\.html$/)?.[1] !== postId) throw p.fail('INVALID_INPUT', 'The film does not match the link.');
           return { id: postId, url };
         });
         const seen = new Set();
@@ -318,9 +318,9 @@ function createProvider({ transport, progressFile, lookup = dnsLookup }) {
         const postId = id(params.id);
         const url = p.contentUrl(params.url, transport.mirror);
         const pathname = new URL(url).pathname;
-        if (pathname.match(/\/(\d+)-[^/]+\.html$/)?.[1] !== postId) throw p.fail('INVALID_INPUT', 'Фильм не соответствует ссылке.');
+        if (pathname.match(/\/(\d+)-[^/]+\.html$/)?.[1] !== postId) throw p.fail('INVALID_INPUT', 'The film does not match the link.');
         const details = p.parseDetails(await request(pathname), url, transport.mirror);
-        if (details.id !== postId || !details.trailerAvailable) throw p.fail('INVALID_INPUT', 'Трейлер недоступен.');
+        if (details.id !== postId || !details.trailerAvailable) throw p.fail('INVALID_INPUT', 'The trailer is unavailable.');
         const data = await json('/engine/ajax/gettrailervideo.php', { id: postId }, url);
         return p.parseTrailer(data.code);
       }
@@ -331,10 +331,10 @@ function createProvider({ transport, progressFile, lookup = dnsLookup }) {
         const url = p.contentUrl(params.url, transport.mirror);
         const html = await request(new URL(url).pathname);
         const details = p.parseDetails(html, url, transport.mirror);
-        if (details.id !== postId || !details.translators.some(item => item.id === translatorId)) throw p.fail('INVALID_INPUT', 'Фильм или озвучка не соответствует странице.');
+        if (details.id !== postId || !details.translators.some(item => item.id === translatorId)) throw p.fail('INVALID_INPUT', 'The film or voiceover does not match the page.');
         let form;
         if (details.type === 'series') {
-          if (!Number.isInteger(params.season) || params.season < 1 || !Number.isInteger(params.episode) || params.episode < 0 || params.season > 10000 || params.episode > 10000) throw p.fail('INVALID_INPUT', 'Выберите сезон и серию.');
+          if (!Number.isInteger(params.season) || params.season < 1 || !Number.isInteger(params.episode) || params.episode < 0 || params.season > 10000 || params.episode > 10000) throw p.fail('INVALID_INPUT', 'Choose a season and an episode.');
           form = { action: 'get_stream', id: postId, translator_id: selection.providerId, season: String(params.season), episode: String(params.episode) };
         } else form = { action: 'get_movie', id: postId, translator_id: selection.providerId, ...selection.flags };
         form.favs = p.document(html).querySelector('#ctrl_favs')?.getAttribute('value') || '';
@@ -345,7 +345,7 @@ function createProvider({ transport, progressFile, lookup = dnsLookup }) {
         return { ...parsed, translatorId, ...(details.type === 'series' ? { season: params.season, episode: params.episode } : {}) };
       }
       case 'subtitle': {
-        if (typeof params.url !== 'string' || !subtitleURLs.has(params.url)) throw p.fail('BLOCKED_URL', 'Субтитры не относятся к доступному источнику воспроизведения.');
+        if (typeof params.url !== 'string' || !subtitleURLs.has(params.url)) throw p.fail('BLOCKED_URL', 'These subtitles do not belong to an available playback source.');
         const context = sessionContext();
         const text = await fetchSubtitle(params.url, lookup);
         checkSession(context);
@@ -354,8 +354,8 @@ function createProvider({ transport, progressFile, lookup = dnsLookup }) {
       case 'bookmarkLists': return p.parseBookmarkLists(await authenticated('/favorites/'));
       case 'bookmarks': return bookmarks(params.listId, params.page);
       case 'setBookmark': {
-        const postId = id(params.id); const listId = id(params.listId, 'список');
-        if (typeof params.added !== 'boolean') throw p.fail('INVALID_INPUT', 'Некорректное состояние закладки.');
+        const postId = id(params.id); const listId = id(params.listId);
+        if (typeof params.added !== 'boolean') throw p.fail('INVALID_INPUT', 'Invalid bookmark state.');
         const context = sessionContext();
         const added = params.added;
         const change = async () => {
@@ -365,7 +365,7 @@ function createProvider({ transport, progressFile, lookup = dnsLookup }) {
           if (present === added) return { success: true };
           await json('/ajax/favorites/', { post_id: postId, cat_id: listId, action: 'add_post' });
           checkSession(context);
-          if (await membership(listId, postId, context) !== added) throw p.fail('SYNC_FAILED', 'Сервер не подтвердил изменение закладки. Обновите список перед повтором.');
+          if (await membership(listId, postId, context) !== added) throw p.fail('SYNC_FAILED', 'The server did not confirm the bookmark change. Refresh the list before trying again.');
           return { success: true };
         };
         const pending = mutation.then(change); mutation = pending.catch(() => {}); return pending;
@@ -373,18 +373,18 @@ function createProvider({ transport, progressFile, lookup = dnsLookup }) {
       case 'setEpisodeWatched': {
         const url = p.contentUrl(params.url, transport.mirror);
         const { season, episode, watched } = params;
-        if (!Number.isInteger(season) || season < 1 || season > 10000 || !Number.isInteger(episode) || episode < 0 || episode > 10000 || typeof watched !== 'boolean') throw p.fail('INVALID_INPUT', 'Выберите сезон, серию и статус просмотра.');
+        if (!Number.isInteger(season) || season < 1 || season > 10000 || !Number.isInteger(episode) || episode < 0 || episode > 10000 || typeof watched !== 'boolean') throw p.fail('INVALID_INPUT', 'Choose a season, an episode and a watched state.');
         const context = sessionContext();
         const readState = async () => {
           checkSession(context);
           const html = await authenticated(new URL(url).pathname);
           checkSession(context);
           const details = p.parseDetails(html, url, transport.mirror);
-          if (details.id !== new URL(url).pathname.match(/\/(\d+)-[^/]+\.html$/)[1]) throw p.fail('UNSUPPORTED_PROTOCOL', 'Сервер вернул страницу другого фильма.');
+          if (details.id !== new URL(url).pathname.match(/\/(\d+)-[^/]+\.html$/)[1]) throw p.fail('UNSUPPORTED_PROTOCOL', 'The server returned another film\'s page.');
           const matches = p.parseWatched(html).filter(item => item.season === season && item.episode === episode);
           const marker = matches[0];
-          if (!marker || matches.some(item => item.watchId !== marker.watchId || item.watched !== marker.watched)) throw p.fail('UNSUPPORTED_PROTOCOL', 'Сервер не предоставил однозначную отметку этой серии.');
-          id(marker.watchId, 'отметка серии');
+          if (!marker || matches.some(item => item.watchId !== marker.watchId || item.watched !== marker.watched)) throw p.fail('UNSUPPORTED_PROTOCOL', 'The server did not provide a clear mark for this episode.');
+          id(marker.watchId);
           return marker;
         };
         const change = async () => {
@@ -395,7 +395,7 @@ function createProvider({ transport, progressFile, lookup = dnsLookup }) {
           checkSession(context);
           const after = await readState();
           checkSession(context);
-          if (after.watchId !== before.watchId || after.watched !== watched) throw p.fail('SYNC_FAILED', 'Сервер не подтвердил отметку серии. Обновите карточку перед повтором.');
+          if (after.watchId !== before.watchId || after.watched !== watched) throw p.fail('SYNC_FAILED', 'The server did not confirm the episode mark. Refresh the page before trying again.');
           return { success: true };
         };
         const pending = mutation.then(change); mutation = pending.catch(() => {}); return pending;
@@ -406,7 +406,7 @@ function createProvider({ transport, progressFile, lookup = dnsLookup }) {
       }
       case 'progress': {
         const postId = id(params.id); const url = p.contentUrl(params.url, transport.mirror);
-        if (new URL(url).pathname.match(/\/(\d+)-[^/]+\.html$/)[1] !== postId || !validEpisode(params.season, params.episode)) throw p.fail('INVALID_INPUT', 'Некорректный фильм или серия.');
+        if (new URL(url).pathname.match(/\/(\d+)-[^/]+\.html$/)[1] !== postId || !validEpisode(params.season, params.episode)) throw p.fail('INVALID_INPUT', 'Invalid film or episode.');
         const requestedTranslatorId = params.translatorId === undefined ? undefined : p.translatorSelection(params.translatorId).providerId;
         const context = sessionContext();
         let items;
@@ -427,18 +427,18 @@ function createProvider({ transport, progressFile, lookup = dnsLookup }) {
         return match ? { ...match.progress, positionSource: 'unavailable' } : null;
       }
       case 'saveProgress': {
-        if (params.localOnly !== undefined && typeof params.localOnly !== 'boolean') throw p.fail('INVALID_INPUT', 'Некорректный режим сохранения позиции.');
-        if (!localProgress) throw p.fail('UNSUPPORTED_PROTOCOL', 'Локальное хранилище позиции не настроено.');
+        if (params.localOnly !== undefined && typeof params.localOnly !== 'boolean') throw p.fail('INVALID_INPUT', 'Invalid position saving mode.');
+        if (!localProgress) throw p.fail('UNSUPPORTED_PROTOCOL', 'Local position storage is not configured.');
         const postId = id(params.id); const translatorId = params.translatorId;
         const selection = p.translatorSelection(translatorId);
         const url = p.contentUrl(params.url, transport.mirror);
         const { season, episode, position, duration, completed } = params;
-        if (new URL(url).pathname.match(/\/(\d+)-[^/]+\.html$/)[1] !== postId || !Number.isFinite(position) || position < 0 || !Number.isFinite(duration) || duration <= 0 || position > duration || typeof completed !== 'boolean' || !validEpisode(season, episode)) throw p.fail('INVALID_INPUT', 'Некорректная позиция или серия.');
+        if (new URL(url).pathname.match(/\/(\d+)-[^/]+\.html$/)[1] !== postId || !Number.isFinite(position) || position < 0 || !Number.isFinite(duration) || duration <= 0 || position > duration || typeof completed !== 'boolean' || !validEpisode(season, episode)) throw p.fail('INVALID_INPUT', 'Invalid position or episode.');
         const updatedAt = capturedAt(params) || (params.localOnly ? undefined : new Date().toISOString());
         if (verifiedAccount) checkSession(verifiedContext);
-        if (params.localOnly && !verifiedAccount) throw p.fail('AUTH_REQUIRED', 'Сначала подтвердите аккаунт для локального сохранения позиции.');
+        if (params.localOnly && !verifiedAccount) throw p.fail('AUTH_REQUIRED', 'Confirm your account before saving the position locally.');
         if (!verifiedAccount) await status();
-        if (!verifiedAccount) throw p.fail('AUTH_REQUIRED', 'Для сохранения позиции нужен подтверждённый аккаунт.');
+        if (!verifiedAccount) throw p.fail('AUTH_REQUIRED', 'A confirmed account is needed to save the position.');
         const owner = verifiedAccount.id;
         const context = sessionContext();
         const progress = localProgress.set(owner, { id: postId, url, translatorId, ...(season === undefined ? {} : { season, episode }), position, duration, completed, ...(updatedAt ? { updatedAt } : {}) }, params.localOnly === true);
@@ -466,19 +466,19 @@ function createProvider({ transport, progressFile, lookup = dnsLookup }) {
               rows = await recent();
               checkSession(context);
             }
-            if (verifiedAccount?.id !== owner) throw p.fail('SESSION_CHANGED', 'Аккаунт изменился. Серия не отправлена.', true);
+            if (verifiedAccount?.id !== owner) throw p.fail('SESSION_CHANGED', 'The account changed. The episode was not sent.', true);
             const confirmed = rows.some(item => sameEpisode(item.progress, progress));
             const removedAfterCompletion = completed && response?.iterator === 'minus' && !rows.some(item => item.id === postId);
-            if (!confirmed && !removedAfterCompletion) throw rejected || p.fail('SYNC_FAILED', 'Позиция сохранена на устройстве, но сервер не подтвердил текущую серию.', true);
+            if (!confirmed && !removedAfterCompletion) throw rejected || p.fail('SYNC_FAILED', 'The position is saved on this device, but the server did not confirm the current episode.', true);
             confirmedEpisode = { key: selectionKey, at: Date.now(), id: postId, translatorId, season, episode, completed };
             return { ...result, episodeSynced: true };
           } catch (error) {
-            return { ...result, episodeSynced: false, syncError: { code: /^[A-Z_]{3,40}$/.test(error.code || '') ? error.code : 'NETWORK_ERROR', message: error.publicMessage || 'Позиция сохранена на устройстве. Не удалось подтвердить серию в аккаунте.', retryable: error.retryable === true } };
+            return { ...result, episodeSynced: false, syncError: { code: /^[A-Z_]{3,40}$/.test(error.code || '') ? error.code : 'NETWORK_ERROR', message: error.publicMessage || 'The position is saved on this device. Could not confirm the episode in your account.', retryable: error.retryable === true } };
           }
         };
         const pending = mutation.then(synchronize); mutation = pending.catch(() => {}); return pending;
       }
-      default: throw p.fail('UNKNOWN_METHOD', 'Неизвестная операция.');
+      default: throw p.fail('UNKNOWN_METHOD', 'Unknown action.');
     }
   }
   return { dispatch };

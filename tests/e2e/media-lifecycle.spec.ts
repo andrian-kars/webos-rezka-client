@@ -10,11 +10,11 @@ async function openPlayer(page: Page) {
   })
   await page.goto('/')
   await page.locator('[data-nav-id="nav-profile"]').click()
-  await expect(page.getByLabel('Логин или e-mail')).toBeFocused()
-  await page.getByLabel('Логин или e-mail').fill('demo@example.test')
-  await page.getByLabel('Пароль', { exact: true }).fill('demo-only')
-  await page.getByRole('button', { name: 'Войти', exact: true }).click()
-  await expect(page.getByRole('button', { name: 'Выйти из аккаунта', exact: true })).toBeVisible()
+  await expect(page.getByLabel('Username or email')).toBeFocused()
+  await page.getByLabel('Username or email').fill('demo@example.test')
+  await page.getByLabel('Password', { exact: true }).fill('demo-only')
+  await page.getByRole('button', { name: 'Sign in', exact: true }).click()
+  await expect(page.getByRole('button', { name: 'Sign out of your account', exact: true })).toBeVisible()
   await page.locator('[data-nav-id="nav-home"]').click()
   await page.locator('[data-nav-id="continue-100"]').click()
   await page.locator('[data-nav-id="detail-play"]').click()
@@ -59,12 +59,12 @@ test('closing releases the detached native player without saving a cleared posit
 test('hiding the player cancels the next-episode countdown', async ({ page }) => {
   await openPlayer(page)
   await page.locator('video').evaluate(async video => { video.currentTime = video.duration - 0.1; await video.play() })
-  await expect(page.getByRole('button', { name: 'Отменить переход', exact: true })).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Cancel', exact: true })).toBeVisible()
   await page.evaluate(() => {
     Object.defineProperty(document, 'hidden', { configurable: true, value: true })
     document.dispatchEvent(new Event('visibilitychange'))
   })
-  await expect(page.getByRole('button', { name: 'Отменить переход', exact: true })).toHaveCount(0)
+  await expect(page.getByRole('button', { name: 'Cancel', exact: true })).toHaveCount(0)
 })
 
 test('Back during a card translator read cannot reopen playback or request the stale voice', async ({ page }) => {
@@ -89,13 +89,13 @@ test('Back during a card translator read cannot reopen playback or request the s
   const video = await page.locator('video').elementHandle()
   await page.locator('.player-stage').focus(); await page.keyboard.press('Escape'); await page.keyboard.press('Escape')
   await expect(page.locator('video')).toHaveCount(0)
-  await chooseTvOption(page, page.getByRole('combobox', { name: 'Озвучка', exact: true }), '2')
+  await chooseTvOption(page, page.getByRole('combobox', { name: 'Voiceover', exact: true }), '2')
   await started
   await page.keyboard.press('Escape')
-  await expect(page.getByRole('heading', { name: 'Что посмотрим сегодня?' })).toBeVisible()
+  await expect(page.getByRole('heading', { name: 'What shall we watch today?' })).toBeVisible()
   release(); await finished
   await expect.poll(() => video!.evaluate(v => ({ paused: v.paused, source: v.getAttribute('src'), ready: v.readyState, network: v.networkState, buffered: v.buffered.length }))).toEqual({ paused: true, source: null, ready: 0, network: 0, buffered: 0 })
   expect(streams).not.toContain('2')
   await expect(page.locator('video')).toHaveCount(0)
-  await expect(page.getByRole('combobox', { name: 'Озвучка', exact: true })).toHaveCount(0)
+  await expect(page.getByRole('combobox', { name: 'Voiceover', exact: true })).toHaveCount(0)
 })

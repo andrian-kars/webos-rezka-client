@@ -1,0 +1,45 @@
+import assert from 'node:assert/strict'
+import { readFileSync, readdirSync } from 'node:fs'
+import test from 'node:test'
+
+const read = file => readFileSync(new URL('../' + file, import.meta.url), 'utf8')
+const uk = JSON.parse(read('src/uk.json'))
+const ui = ['src/App.vue', 'src/api.ts', ...readdirSync(new URL('../src/components', import.meta.url)).map(name => 'src/components/' + name)]
+const unescape = text => text.replace(/\\(['"])/g, '$1')
+// Every string literal up to the matching quote, e.g. both branches of t(a ? 'x' : 'y').
+const literals = source => [...source.matchAll(/'((?:[^'\\\n]|\\.)*)'|"((?:[^"\\\n]|\\.)*)"/g)].map(match => unescape(match[1] ?? match[2]))
+
+test('every interface string has a Ukrainian translation', () => {
+  const missing = []
+  for (const file of ui) {
+    const source = read(file)
+    for (const call of source.matchAll(/\b(?:t|serviceText)\(('(?:[^'\\\n]|\\.)*'|"(?:[^"\\\n]|\\.)*")/g)) {
+      const text = literals(call[1])[0]
+      if (!uk[text]) missing.push(file + ': ' + text)
+    }
+    for (const call of source.matchAll(/\bt\([^'"()]*\?[^()]*\)/g)) {
+      for (const text of literals(call[0]).filter(value => /^[A-Z]/.test(value))) if (!uk[text]) missing.push(file + ': ' + text)
+    }
+  }
+  assert.deepEqual(missing, [])
+})
+
+test('every service message has a Ukrainian translation', () => {
+  const missing = []
+  for (const file of readdirSync(new URL('../service', import.meta.url)).filter(name => name.endsWith('.cjs'))) {
+    const source = read('service/' + file)
+    const messages = file === 'dispatch.cjs'
+      ? [...source.matchAll(/^  [A-Z_]+: ('.*'),\r?$/gm)]
+      : file === 'transport.cjs' ? [] : [...source.matchAll(/fail\([^;]*?'[A-Z_]+', ('(?:[^'\\\n]|\\.)*')/g)]
+    for (const match of messages) { const text = literals(match[1])[0]; if (!uk[text]) missing.push(file + ': ' + text) }
+  }
+  assert.deepEqual(missing, [])
+})
+
+test('translations keep their placeholders and the interface has no Russian-only letters', () => {
+  const names = text => (text.match(/\{\w+\}/g) || []).sort().join()
+  for (const [en, value] of Object.entries(uk)) {
+    assert.equal(names(value), names(en), en)
+    assert.doesNotMatch(value, /[ыэёъ]/i, en)
+  }
+})

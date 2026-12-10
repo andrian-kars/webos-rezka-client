@@ -1,3 +1,4 @@
+import { serviceText, t } from './i18n'
 import type { Methods } from './types'
 
 interface Bridge { onservicecallback: (response: string) => void; call(uri: string, payload: string): void; cancel(): void }
@@ -16,11 +17,11 @@ export const api = {
   async call<K extends keyof Methods>(method: K, params: Methods[K]['params'], options: { signal?: AbortSignal } = {}): Promise<Methods[K]['result']> {
     const authRequired = this.onAuthRequired
     const signal = writes.has(method) ? undefined : options.signal
-    if (signal?.aborted) throw new ApiError('ABORTED', 'Запрос отменён.')
+    if (signal?.aborted) throw new ApiError('ABORTED', t('Request cancelled.'))
     const payload = JSON.stringify({ method, params })
     let reply: Reply
     if (device) {
-      if (!window.PalmServiceBridge) throw new ApiError('SERVICE_UNAVAILABLE', 'Сетевой сервис webOS недоступен. Переустановите полный IPK.')
+      if (!window.PalmServiceBridge) throw new ApiError('SERVICE_UNAVAILABLE', t('The webOS network service is unavailable. Reinstall the complete IPK.'))
       reply = await new Promise<Reply>((resolve, reject) => {
         const bridge = new window.PalmServiceBridge!()
         let done = false
@@ -32,14 +33,14 @@ export const api = {
           try { bridge.cancel() } catch { /* already completed */ }
           if (error) reject(error); else resolve(result!)
         }
-        const abort = () => finish(new ApiError('ABORTED', 'Запрос отменён.'))
-        const timer = setTimeout(() => finish(new ApiError('TIMEOUT', 'Сетевой сервис не ответил вовремя.', true)), 60000)
+        const abort = () => finish(new ApiError('ABORTED', t('Request cancelled.')))
+        const timer = setTimeout(() => finish(new ApiError('TIMEOUT', t('The network service did not respond in time.'), true)), 60000)
         signal?.addEventListener('abort', abort, { once: true })
         bridge.onservicecallback = (raw) => {
-          try { finish(undefined, JSON.parse(raw)) } catch { finish(new ApiError('INVALID_RESPONSE', 'Некорректный ответ сетевого сервиса.')) }
+          try { finish(undefined, JSON.parse(raw)) } catch { finish(new ApiError('INVALID_RESPONSE', t('The network service sent an invalid response.'))) }
         }
         try { bridge.call('luna://io.github.tmichaelan.app.rezkaclient.service/rpc', payload) }
-        catch { finish(new ApiError('SERVICE_UNAVAILABLE', 'Не удалось запустить сетевой сервис.', true)) }
+        catch { finish(new ApiError('SERVICE_UNAVAILABLE', t('Could not start the network service.'), true)) }
       })
     } else {
       const controller = new AbortController()
@@ -48,16 +49,16 @@ export const api = {
       const timer = setTimeout(abort, 60000)
       try {
         const response = await fetch('/api/rpc', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: payload, signal: controller.signal })
-        if (!response.ok) throw new ApiError('NETWORK_ERROR', 'Локальный сервис недоступен.', true)
+        if (!response.ok) throw new ApiError('NETWORK_ERROR', t('The local service is unavailable.'), true)
         reply = await response.json()
       } catch (error) {
         if (error instanceof ApiError) throw error
-        throw new ApiError(signal?.aborted ? 'ABORTED' : controller.signal.aborted ? 'TIMEOUT' : 'NETWORK_ERROR', signal?.aborted ? 'Запрос отменён.' : 'Нет ответа сетевого сервиса.', !signal?.aborted)
+        throw new ApiError(signal?.aborted ? 'ABORTED' : controller.signal.aborted ? 'TIMEOUT' : 'NETWORK_ERROR', t(signal?.aborted ? 'Request cancelled.' : 'The network service did not respond.'), !signal?.aborted)
       } finally { clearTimeout(timer); signal?.removeEventListener('abort', abort) }
     }
     if (!reply.returnValue) {
       if (reply.errorCode === 'AUTH_REQUIRED' && method !== 'status') authRequired?.()
-      throw new ApiError(reply.errorCode || 'SERVICE_ERROR', reply.errorText || 'Ошибка сетевого сервиса.', !!reply.retryable)
+      throw new ApiError(reply.errorCode || 'SERVICE_ERROR', serviceText(reply.errorText || 'Network service error.'), !!reply.retryable)
     }
     return reply.result as Methods[K]['result']
   },

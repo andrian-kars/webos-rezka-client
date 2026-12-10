@@ -4,11 +4,11 @@ const backend = 'http://127.0.0.1:5174'
 const item = (id: number) => ({ id: String(id), title: `Лента ${id}`, url: `https://hdrezka-home.tv/films/fiction/${id}-test.html`, type: 'movie' })
 async function login(page: Page) {
   await page.locator('[data-nav-id="nav-profile"]').click()
-  await expect(page.getByLabel('Логин или e-mail')).toBeFocused()
-  await page.getByLabel('Логин или e-mail').fill('demo@example.test')
-  await page.getByLabel('Пароль', { exact: true }).fill('demo-only')
-  await page.getByRole('button', { name: 'Войти', exact: true }).click()
-  await expect(page.getByRole('button', { name: 'Выйти из аккаунта', exact: true })).toBeVisible()
+  await expect(page.getByLabel('Username or email')).toBeFocused()
+  await page.getByLabel('Username or email').fill('demo@example.test')
+  await page.getByLabel('Password', { exact: true }).fill('demo-only')
+  await page.getByRole('button', { name: 'Sign in', exact: true }).click()
+  await expect(page.getByRole('button', { name: 'Sign out of your account', exact: true })).toBeVisible()
 }
 test.beforeEach(async ({ request }) => { await request.post(backend + '/api/test/reset') })
 
@@ -27,8 +27,8 @@ for (const kind of ['catalog', 'search', 'bookmarks'] as const) test(`${kind} lo
   if (kind === 'catalog') await page.locator('[data-nav-id="nav-films"]').click()
   else if (kind === 'search') {
     await page.locator('[data-nav-id="nav-search"]').click()
-    await page.getByLabel('Название фильма или сериала').fill('лента')
-    await page.getByRole('button', { name: 'Найти', exact: true }).click()
+    await page.getByLabel('Film or series title').fill('лента')
+    await page.getByRole('button', { name: 'Find', exact: true }).click()
   } else { await login(page); await page.locator('[data-nav-id="nav-bookmarks"]').click() }
   await expect(page.locator('.poster-grid .poster-card')).toHaveCount(36)
   const content = page.locator('.content-area')
@@ -36,7 +36,7 @@ for (const kind of ['catalog', 'search', 'bookmarks'] as const) test(`${kind} lo
   await expect.poll(() => page2Calls).toBe(1)
   for (let index = 0; index < 5; index++) await content.evaluate(element => element.dispatchEvent(new Event('scroll')))
   expect(page2Calls).toBe(1)
-  await expect(page.getByRole('button', { name: 'Показать ещё', exact: true })).toHaveCount(0)
+  await expect(page.getByRole('button', { name: 'Show more', exact: true })).toHaveCount(0)
   release()
   await expect(page.locator('.poster-grid .poster-card')).toHaveCount(41)
   expect(await page.locator('.poster-grid .poster-card').evaluateAll(cards => new Set(cards.map(card => card.getAttribute('data-nav-id'))).size)).toBe(41)
@@ -61,7 +61,7 @@ test('a delayed lazy page cannot overwrite a new route or leave it loading', asy
   await started
   await page.locator('[data-nav-id="nav-search"]').click()
   release()
-  await expect(page.getByLabel('Название фильма или сериала')).toBeVisible()
+  await expect(page.getByLabel('Film or series title')).toBeVisible()
   await expect(page.locator('[data-nav-id^="catalog-"]')).toHaveCount(0)
   await expect(page.locator('[data-skeleton="grid"], .loading-line')).toHaveCount(0)
 })
@@ -86,7 +86,7 @@ test('a failed lazy page stops, stays visible at the bottom and retries that pag
   await page.waitForTimeout(300)
   expect(page2Calls).toBe(1)
   fail = false
-  await page.getByRole('alert').getByRole('button', { name: 'Повторить', exact: true }).click()
+  await page.getByRole('alert').getByRole('button', { name: 'Retry', exact: true }).click()
   await expect(page.locator('.poster-grid .poster-card')).toHaveCount(41)
   await expect(page.locator('.poster-grid .poster-card').nth(35)).toBeFocused()
   expect(page2Calls).toBe(2)

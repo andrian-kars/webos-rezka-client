@@ -5,6 +5,7 @@ import TvSelect from './TvSelect.vue';
 import AppIcon from './AppIcon.vue';
 import { nextEpisode, previousEpisode, seekPosition, selectVariant, qualityPreference, qualityOrder, findVariant, videoRectangle, createSeekState } from '../player.mjs';
 import { focusFirst } from '../navigation';
+import { t } from '../i18n';
 import type { Details, Episode, Methods, PlaybackSource, Preferences, Progress, SaveProgress, StreamVariant } from '../types';
 const props = defineProps<{ details: Details; preparedSource?: PlaybackSource; translatorId: string; episode?: Episode; preferences: Preferences; syncStatus: string; syncError: string; episodeSyncError: string; episodeRetryBlocked: boolean; pendingPositions: SaveProgress[]; progressSupported: boolean; watchedSupported: boolean; watchedBusy: boolean; watchedError: string; watchedNote: string }>();
 const emit = defineEmits<{ close: []; save: [value: SaveProgress]; preferences: [value: Preferences]; selection: [value: { details: Details; translatorId: string; episode?: Episode }]; retrySave: []; retryEpisodeSync: []; watched: [value: Methods['setEpisodeWatched']['params']]; retryWatched: [] }>();
@@ -40,7 +41,7 @@ const source = ref<PlaybackSource>();
 const variant = ref<StreamVariant | null>(null);
 const qualityOptions = computed(() => [...new Set([...supportedVariants(source.value?.variants || [])].sort(qualityOrder).map(qualityPreference))]);
 const qualitySelection = computed(() => variant.value ? qualityPreference(variant.value) : qualityOptions.value[0] || '');
-const subtitleOptions = computed(() => [{ value: '', label: 'Выключены' }, ...(source.value?.subtitles || []).map(item => ({ value: item.id, label: item.label }))]);
+const subtitleOptions = computed(() => [{ value: '', label: t('Off') }, ...(source.value?.subtitles || []).map(item => ({ value: item.id, label: item.label }))]);
 const selectedSubtitle = computed(() => source.value?.subtitles.find(item => item.id === props.preferences.subtitleId));
 const subtitleSelection = computed(() => selectedSubtitle.value?.id || '');
 const loading = ref(true);
@@ -81,7 +82,7 @@ let backTimer: ReturnType<typeof setTimeout> | undefined;
 const next = computed(() => nextEpisode(currentDetails.value.episodes, episode.value?.season, episode.value?.episode));
 const previous = computed(() => previousEpisode(currentDetails.value.episodes, episode.value?.season, episode.value?.episode));
 const formatTime = (value: number) => { const s = Math.max(0, Math.floor(value || 0)); return `${s >= 3600 ? `${Math.floor(s / 3600)}:` : ''}${String(Math.floor(s / 60) % 60).padStart(2, '0')}:${String(s % 60).padStart(2, '0')}`; };
-const message = (value: unknown) => value instanceof Error ? value.message : 'Не удалось выполнить запрос. Повторите попытку.';
+const message = (value: unknown) => value instanceof Error ? value.message : t('Could not complete the request. Please try again.');
 watch(error, async value => {
   if (!value) return;
   reveal(); await nextTick();
@@ -163,7 +164,7 @@ async function selectPlayback(nextTranslator = translator.value, nextSelection =
     await loadStreams(0, version);
   } catch (failure) {
     if (version !== selectionVersion || controller.signal.aborted) return;
-    error.value = message(failure); errorKind.value = 'Ошибка получения видео'; loading.value = false; reveal();
+    error.value = message(failure); errorKind.value = t('Could not get the video'); loading.value = false; reveal();
   }
 }
 async function loadStreams(start: number, version = selectionVersion, fresh = false) {
@@ -178,7 +179,7 @@ async function loadStreams(start: number, version = selectionVersion, fresh = fa
     source.value = result;
     const choices = supportedVariants(result.variants);
     const chosen = selectVariant(choices, props.preferences.quality);
-    if (!chosen) throw new Error('Источник не вернул доступных видеопотоков.');
+    if (!chosen) throw new Error(t('The source returned no available video streams.'));
     if (props.preferences.quality !== 'max') {
       const preferred = findVariant(choices, props.preferences.quality);
       if (preferred && qualityPreference(preferred) !== props.preferences.quality) emit('preferences', { ...props.preferences, quality: qualityPreference(preferred) });
@@ -188,7 +189,7 @@ async function loadStreams(start: number, version = selectionVersion, fresh = fa
     await nextTick(); video.value?.load();
   } catch (failure) {
     if (version !== selectionVersion || request !== streamsRequest || leaving || controller?.signal.aborted) return;
-    error.value = message(failure); errorKind.value = 'Ошибка получения видео'; loading.value = false; reveal();
+    error.value = message(failure); errorKind.value = t('Could not get the video'); loading.value = false; reveal();
   }
 }
 function prepareMedia(start: number, autoplay = true) {
@@ -198,7 +199,7 @@ function applyNativeSeek(target: number | null) {
   position.value = seekState.position();
   if (target === null || !video.value) return;
   try { video.value.currentTime = target; }
-  catch { errorKind.value = 'Не удалось перемотать'; error.value = 'Повторите перемотку после загрузки видео.'; seekState.reset(video.value.currentTime); position.value = seekState.position(); reveal(); }
+  catch { errorKind.value = t('Could not seek'); error.value = t('Try seeking again after the video loads.'); seekState.reset(video.value.currentTime); position.value = seekState.position(); reveal(); }
 }
 function durationChanged() { if (ready.value && video.value && Number.isFinite(video.value.duration)) duration.value = video.value.duration; }
 function timeUpdated(settled = false) {
@@ -242,8 +243,8 @@ function mediaError() {
   if (!variant.value || leaving) return;
   loading.value = false;
   const code = video.value?.error?.code;
-  errorKind.value = code === 2 ? 'Сеть прервала воспроизведение' : 'Не удалось воспроизвести формат';
-  error.value = code === 2 ? 'Проверьте соединение и повторите загрузку видео.' : 'Телевизор не смог открыть этот поток. Выберите другое доступное качество или озвучку.';
+  errorKind.value = t(code === 2 ? 'The network interrupted playback' : 'Could not play this format');
+  error.value = t(code === 2 ? 'Check your connection and load the video again.' : 'The TV could not open this stream. Choose another available quality or voiceover.');
   reveal();
 }
 function supportedVariants(variants: StreamVariant[]) {
@@ -280,7 +281,7 @@ function subtitleTrackFailed(failed: SubtitleTrackSource) {
   const index = subtitleTracks.value.findIndex(track => track.blobUrl === failed.blobUrl);
   if (index < 0) return;
   subtitleTracks.value.splice(index, 1); URL.revokeObjectURL(failed.blobUrl);
-  if (activeSubtitleId.value === failed.id) { activeSubtitleId.value = ''; subtitleError.value = 'Субтитры имеют неподдерживаемый формат.'; }
+  if (activeSubtitleId.value === failed.id) { activeSubtitleId.value = ''; subtitleError.value = t('The subtitles are in an unsupported format.'); }
 }
 async function loadSubtitle() {
   resetSubtitle();
@@ -304,7 +305,7 @@ async function loadSubtitle() {
     await nextTick();
     if (version === subtitleVersion && !leaving) applySubtitles();
   } catch (failure) {
-    if (version === subtitleVersion && !request.signal.aborted) subtitleError.value = `Не удалось загрузить субтитры. ${message(failure)}`;
+    if (version === subtitleVersion && !request.signal.aborted) subtitleError.value = t('Could not load the subtitles. {error}', { error: message(failure) });
   }
 }
 watch(() => props.preferences.subtitleId, () => { void loadSubtitle(); });
@@ -320,7 +321,7 @@ function showFeedback(action: 'play' | 'pause' | 'seek', amount?: number) {
 function toggle() {
   reveal();
   if (!video.value || !ready.value) return;
-  if (video.value.paused) void video.value.play().then(() => { if (!leaving && !backgrounded && !document.hidden) showFeedback('play'); }).catch(() => { errorKind.value = 'Не удалось продолжить'; error.value = 'Повторите запуск видео.'; reveal(); });
+  if (video.value.paused) void video.value.play().then(() => { if (!leaving && !backgrounded && !document.hidden) showFeedback('play'); }).catch(() => { errorKind.value = t('Could not resume'); error.value = t('Start the video again.'); reveal(); });
   else { video.value.pause(); showFeedback('pause'); }
 }
 function seek(direction: number, heldMs = 0) {
@@ -466,51 +467,51 @@ onBeforeUnmount(() => {
 });
 </script>
 <template>
-  <section class="player" data-focus-scope aria-label="Видеоплеер" @pointermove="reveal" @pointerdown="disarmBack">
-    <div ref="stage" class="player-stage" tabindex="0" role="button" :aria-label="paused ? 'Воспроизвести видео' : 'Приостановить видео'" aria-keyshortcuts="Enter Space ArrowLeft ArrowRight" @click="toggle">
+  <section class="player" data-focus-scope :aria-label="t('Video player')" @pointermove="reveal" @pointerdown="disarmBack">
+    <div ref="stage" class="player-stage" tabindex="0" role="button" :aria-label="t(paused ? 'Play video' : 'Pause video')" aria-keyshortcuts="Enter Space ArrowLeft ArrowRight" @click="toggle">
       <video ref="video" :src="variant?.url" :style="videoStyle" @resize="layoutVideo" playsinline preload="metadata" @loadedmetadata="loaded" @loadeddata="frameLoaded" @canplay="frameLoaded" @timeupdate="timeUpdated()" @seeked="timeUpdated(true)" @durationchange="durationChanged" @play="paused = false; reveal()" @pause="onPause" @ended="ended" @error="mediaError" @waiting="loading = true" @playing="frameLoaded">
         <track v-for="track in subtitleTracks" :key="track.blobUrl" kind="subtitles" :src="track.blobUrl" :srclang="track.language" :label="track.label" :data-subtitle-id="track.id" :default="track.id === activeSubtitleId" @load="applySubtitles" @error="subtitleTrackFailed(track)" />
       </video>
     </div>
     <Transition name="player-feedback"><div v-if="feedback" class="player-feedback" :class="{ backward: feedback.action === 'seek' && (feedback.amount || 0) < 0, forward: feedback.action === 'seek' && (feedback.amount || 0) > 0 }" data-action-feedback :data-action="feedback.action" role="status">
       <AppIcon :name="feedback.action === 'seek' ? ((feedback.amount || 0) < 0 ? 'seek-left' : 'seek-right') : feedback.action" />
-      <span v-if="feedback.action === 'seek'">{{ (feedback.amount || 0) > 0 ? '+' : '' }}{{ feedback.amount }} сек</span><span v-else class="sr-only">{{ feedback.action === 'play' ? 'Воспроизведение' : 'Пауза' }}</span>
+      <span v-if="feedback.action === 'seek'">{{ t('{n} sec', { n: `${(feedback.amount || 0) > 0 ? '+' : ''}${feedback.amount}` }) }}</span><span v-else class="sr-only">{{ t(feedback.action === 'play' ? 'Playing' : 'Pause') }}</span>
     </div></Transition>
-    <Transition name="player-feedback"><div v-if="backArmed" class="player-back-hint" role="status" aria-live="polite">Нажмите Back ещё раз, чтобы закрыть плеер</div></Transition>
+    <Transition name="player-feedback"><div v-if="backArmed" class="player-back-hint" role="status" aria-live="polite">{{ t('Press Back again to close the player') }}</div></Transition>
     <div v-if="showSkeleton" class="player-skeleton" data-skeleton="player" aria-hidden="true"><div class="skeleton-block skeleton-video" /><div class="skeleton-player-controls"><div class="skeleton-block skeleton-timeline" /><div class="skeleton-player-actions"><span v-for="item in 3" :key="item" class="skeleton-block" /></div></div></div>
     <div v-if="resume" class="modal-backdrop" data-resume-dialog data-focus-scope>
       <section class="dialog" role="dialog" aria-modal="true" aria-labelledby="resume-heading">
-        <h2 id="resume-heading">Продолжить просмотр?</h2>
-        <p>{{ currentDetails.title }}</p><p class="muted">Вы остановились на {{ formatTime(resume.position || 0) }}{{ episode ? ` · Сезон ${episode.season}, серия ${episode.episode}` : '' }}</p>
-        <div class="actions"><button class="primary" data-autofocus @click="loadStreams(resume.position || 0)">Продолжить</button><button @click="loadStreams(0)">С начала</button><button @click="close">Закрыть плеер</button></div>
+        <h2 id="resume-heading">{{ t('Continue watching?') }}</h2>
+        <p>{{ currentDetails.title }}</p><p class="muted">{{ t('You stopped at {time}', { time: formatTime(resume.position || 0) }) }}{{ episode ? ` · ${t('Season {season} · Episode {episode}', { season: episode.season, episode: episode.episode })}` : '' }}</p>
+        <div class="actions"><button class="primary" data-autofocus @click="loadStreams(resume.position || 0)">{{ t('Continue') }}</button><button @click="loadStreams(0)">{{ t('From the beginning') }}</button><button @click="close">{{ t('Close player') }}</button></div>
       </section>
     </div>
     <div v-else-if="progressError" class="modal-backdrop" data-progress-error data-focus-scope>
-      <section class="dialog" role="dialog" aria-modal="true" aria-labelledby="progress-heading"><h2 id="progress-heading">Позиция просмотра недоступна</h2><p role="alert">{{ progressError }}</p><div class="actions"><button class="primary" @click="selectPlayback()">Повторить</button><button @click="loadStreams(0)">Начать с начала</button><button @click="close">Закрыть плеер</button></div></section>
+      <section class="dialog" role="dialog" aria-modal="true" aria-labelledby="progress-heading"><h2 id="progress-heading">{{ t('Watch position unavailable') }}</h2><p role="alert">{{ progressError }}</p><div class="actions"><button class="primary" @click="selectPlayback()">{{ t('Retry') }}</button><button @click="loadStreams(0)">{{ t('Start over') }}</button><button @click="close">{{ t('Close player') }}</button></div></section>
     </div>
     <div v-if="!resume && !progressError" class="player-overlay" :class="{ 'controls-hidden': !showControls }" :inert="!showControls || undefined">
-      <header class="player-heading"><div><h2>{{ currentDetails.title }}</h2><p v-if="currentDetails.type === 'series'" class="player-episode">Сезон {{ episode?.season ?? '' }} · Серия {{ episode?.episode ?? '' }}</p></div></header>
-      <div v-if="error" class="player-error" role="alert"><h3>{{ errorKind }}</h3><p>{{ error }}</p><button ref="errorRetry" @click="loadStreams(position, selectionVersion, true)">Повторить загрузку</button></div>
-      <div v-if="countdown !== null" class="next-countdown" :data-seconds="countdown" role="status" :aria-label="`Следующая серия через ${countdown} секунд`">
+      <header class="player-heading"><div><h2>{{ currentDetails.title }}</h2><p v-if="currentDetails.type === 'series'" class="player-episode">{{ t('Season {season} · Episode {episode}', { season: episode?.season ?? '', episode: episode?.episode ?? '' }) }}</p></div></header>
+      <div v-if="error" class="player-error" role="alert"><h3>{{ errorKind }}</h3><p>{{ error }}</p><button ref="errorRetry" @click="loadStreams(position, selectionVersion, true)">{{ t('Load again') }}</button></div>
+      <div v-if="countdown !== null" class="next-countdown" :data-seconds="countdown" role="status" :aria-label="t('Next episode in {n} seconds', { n: countdown })">
         <img v-if="currentDetails.poster" :src="currentDetails.poster" alt="" />
-        <div class="next-countdown-copy"><button class="next-start player-icon-button" aria-label="Смотреть сейчас" data-player-tooltip="Смотреть сейчас" @click="next && selectPlayback(translator, next, true)"><AppIcon name="next" /></button><button data-cancel-next class="next-cancel player-icon-button" aria-label="Отменить переход" data-player-tooltip="Отменить переход" @click="cancelCountdown"><AppIcon name="close" /></button></div>
+        <div class="next-countdown-copy"><button class="next-start player-icon-button" :aria-label="t('Watch now')" :data-player-tooltip="t('Watch now')" @click="next && selectPlayback(translator, next, true)"><AppIcon name="next" /></button><button data-cancel-next class="next-cancel player-icon-button" :aria-label="t('Cancel')" :data-player-tooltip="t('Cancel')" @click="cancelCountdown"><AppIcon name="close" /></button></div>
         <div class="countdown-clock"><svg data-countdown-ring viewBox="0 0 72 72" aria-hidden="true"><circle cx="36" cy="36" r="31" class="countdown-track" /><circle cx="36" cy="36" r="31" class="countdown-progress" pathLength="100" stroke-dasharray="100" :stroke-dashoffset="100 - countdown * 10" /></svg><strong>{{ countdown }}</strong></div>
       </div>
       <footer v-show="!showSkeleton" ref="controls" class="player-controls">
-        <div class="timeline"><span>{{ formatTime(position) }}</span><input ref="timeline" aria-label="Позиция видео" :disabled="!ready" :style="{ '--played': `${duration ? Math.min(100, position / duration * 100) : 0}%` }" type="range" min="0" :max="duration || 1" step="1" :value="position" @input="scrub" /><span>{{ formatTime(duration) }}</span></div>
+        <div class="timeline"><span>{{ formatTime(position) }}</span><input ref="timeline" :aria-label="t('Video position')" :disabled="!ready" :style="{ '--played': `${duration ? Math.min(100, position / duration * 100) : 0}%` }" type="range" min="0" :max="duration || 1" step="1" :value="position" @input="scrub" /><span>{{ formatTime(duration) }}</span></div>
         <div ref="actions" class="control-row">
           <div class="actions episode-actions">
-            <button v-if="previous && countdown === null" class="player-icon-button" aria-label="Предыдущая серия" data-player-tooltip="Предыдущая серия" @click="selectPlayback(translator, previous)"><AppIcon name="previous" /></button>
-            <button class="player-icon-button player-toggle" :aria-label="paused ? 'Воспроизвести' : 'Пауза'" :data-player-tooltip="paused ? 'Воспроизвести' : 'Пауза'" @click="toggle"><AppIcon :name="paused ? 'play' : 'pause'" /></button>
-            <button v-if="next && countdown === null" class="player-icon-button" aria-label="Следующая серия" data-player-tooltip="Следующая серия" @click="selectPlayback(translator, next)"><AppIcon name="next" /></button>
+            <button v-if="previous && countdown === null" class="player-icon-button" :aria-label="t('Previous episode')" :data-player-tooltip="t('Previous episode')" @click="selectPlayback(translator, previous)"><AppIcon name="previous" /></button>
+            <button class="player-icon-button player-toggle" :aria-label="t(paused ? 'Play' : 'Pause')" :data-player-tooltip="t(paused ? 'Play' : 'Pause')" @click="toggle"><AppIcon :name="paused ? 'play' : 'pause'" /></button>
+            <button v-if="next && countdown === null" class="player-icon-button" :aria-label="t('Next episode')" :data-player-tooltip="t('Next episode')" @click="selectPlayback(translator, next)"><AppIcon name="next" /></button>
           </div>
           <div class="actions playback-actions">
-            <TvSelect ref="qualityControl" class="player-control-select player-quality" label="Качество" :model-value="qualitySelection" :disabled="loading || !source" data-player-tooltip="Качество" :options="qualityOptions.map(quality => ({ value: quality, label: quality }))" @change="changeQuality(String($event))"><template #trigger><AppIcon name="settings" /></template></TvSelect>
-            <TvSelect ref="subtitleControl" class="player-control-select player-subtitles" label="Субтитры" :model-value="subtitleSelection" :disabled="loading || !source || !source.subtitles.length" :data-player-tooltip="subtitleError || (!source?.subtitles.length ? 'Субтитры недоступны' : selectedSubtitle ? `Субтитры: ${selectedSubtitle.label}` : 'Субтитры выключены')" :options="subtitleOptions" @change="changeSubtitles(String($event))"><template #trigger><AppIcon name="subtitles" /></template></TvSelect>
-            <button class="player-icon-button" aria-label="Формат экрана" :aria-disabled="!formatAvailable" :aria-pressed="fit === 'cover'" :data-player-tooltip="formatAvailable ? (fit === 'contain' ? 'Оригинальный формат' : 'Заполнить экран') : 'Формат недоступен'" @click="formatAvailable && (fit = fit === 'contain' ? 'cover' : 'contain'); reveal()"><AppIcon name="aspect" /></button>
-            <button v-if="syncStatus === 'failed'" class="player-icon-button" aria-label="Повторить сохранение просмотра" data-player-tooltip="Повторить сохранение просмотра" @click="$emit('retrySave')"><AppIcon name="refresh" /></button>
-            <button v-if="episodeSyncError" class="player-icon-button" aria-label="Повторить передачу серии" data-player-tooltip="Повторить передачу серии" :disabled="episodeRetryBlocked" @click="$emit('retryEpisodeSync')"><AppIcon name="refresh" /></button>
-            <button v-if="watchedError" class="player-icon-button" aria-label="Повторить отметки просмотра" data-player-tooltip="Повторить отметки просмотра" :disabled="watchedBusy" @click="$emit('retryWatched')"><AppIcon name="refresh" /></button>
+            <TvSelect ref="qualityControl" class="player-control-select player-quality" :label="t('Quality')" :model-value="qualitySelection" :disabled="loading || !source" :data-player-tooltip="t('Quality')" :options="qualityOptions.map(quality => ({ value: quality, label: quality }))" @change="changeQuality(String($event))"><template #trigger><AppIcon name="settings" /></template></TvSelect>
+            <TvSelect ref="subtitleControl" class="player-control-select player-subtitles" :label="t('Subtitles')" :model-value="subtitleSelection" :disabled="loading || !source || !source.subtitles.length" :data-player-tooltip="subtitleError || (!source?.subtitles.length ? t('Subtitles unavailable') : selectedSubtitle ? t('Subtitles: {label}', { label: selectedSubtitle.label }) : t('Subtitles off'))" :options="subtitleOptions" @change="changeSubtitles(String($event))"><template #trigger><AppIcon name="subtitles" /></template></TvSelect>
+            <button class="player-icon-button" :aria-label="t('Screen format')" :aria-disabled="!formatAvailable" :aria-pressed="fit === 'cover'" :data-player-tooltip="t(formatAvailable ? (fit === 'contain' ? 'Original format' : 'Fill the screen') : 'Format unavailable')" @click="formatAvailable && (fit = fit === 'contain' ? 'cover' : 'contain'); reveal()"><AppIcon name="aspect" /></button>
+            <button v-if="syncStatus === 'failed'" class="player-icon-button" :aria-label="t('Save progress again')" :data-player-tooltip="t('Save progress again')" @click="$emit('retrySave')"><AppIcon name="refresh" /></button>
+            <button v-if="episodeSyncError" class="player-icon-button" :aria-label="t('Sync the episode again')" :data-player-tooltip="t('Sync the episode again')" :disabled="episodeRetryBlocked" @click="$emit('retryEpisodeSync')"><AppIcon name="refresh" /></button>
+            <button v-if="watchedError" class="player-icon-button" :aria-label="t('Retry watched marks')" :data-player-tooltip="t('Retry watched marks')" :disabled="watchedBusy" @click="$emit('retryWatched')"><AppIcon name="refresh" /></button>
           </div>
         </div>
       </footer>

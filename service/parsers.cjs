@@ -8,13 +8,13 @@ const clean = node => node ? node.text.replace(/\s+/g, ' ').trim() : '';
 const attr = (node, name) => node && node.getAttribute(name);
 const numeric = value => /^\d+$/.test(String(value || ''));
 function document(html) {
-  if (typeof html !== 'string' || !html.trim() || html.length > 8 * 1024 * 1024) throw fail('UNSUPPORTED_PROTOCOL', 'Сервер вернул пустой или неизвестный ответ.');
-  if (/anubis[_-]challenge|id=["']anubis_|cf-chl-|cf-browser-verification|<title>\s*(?:Just a moment|Making sure you.re not a bot)|Checking your browser/i.test(html)) throw fail('CHALLENGE_REQUIRED', 'Сервер требует проверку доступа. Повторите запрос или смените зеркало.', true);
+  if (typeof html !== 'string' || !html.trim() || html.length > 8 * 1024 * 1024) throw fail('UNSUPPORTED_PROTOCOL', 'The server returned an empty or unknown response.');
+  if (/anubis[_-]challenge|id=["']anubis_|cf-chl-|cf-browser-verification|<title>\s*(?:Just a moment|Making sure you.re not a bot)|Checking your browser/i.test(html)) throw fail('CHALLENGE_REQUIRED', 'The server requires an access check. Try again or change the mirror.', true);
   return parse(html);
 }
 function siteDocument(html) {
   const root = document(html);
-  if (!root.querySelector('#main, #top-head, .b-content, .b-post__title, .b-videosaves__list, #user-favorites-holder')) throw fail('UNSUPPORTED_PROTOCOL', 'Разметка сайта не распознана.');
+  if (!root.querySelector('#main, #top-head, .b-content, .b-post__title, .b-videosaves__list, #user-favorites-holder')) throw fail('UNSUPPORTED_PROTOCOL', 'The site\'s layout was not recognised.');
   return root;
 }
 function mediaUrl(value, mirror) {
@@ -26,14 +26,14 @@ function mediaUrl(value, mirror) {
 }
 function contentUrl(value, mirror, fromServer = false) {
   let url;
-  try { url = new URL(value, mirror); } catch { throw fail('INVALID_INPUT', 'Некорректная ссылка на фильм.'); }
-  if (url.origin !== new URL(mirror).origin || url.username || url.password || !/^\/(films|series|cartoons|animation)\/(?:[a-z0-9-]+\/)*\d+-[^/]+\.html$/i.test(url.pathname) || (!fromServer && (url.search || url.hash))) throw fail('INVALID_INPUT', 'Допустима только ссылка на фильм текущего зеркала.');
+  try { url = new URL(value, mirror); } catch { throw fail('INVALID_INPUT', 'Invalid film link.'); }
+  if (url.origin !== new URL(mirror).origin || url.username || url.password || !/^\/(films|series|cartoons|animation)\/(?:[a-z0-9-]+\/)*\d+-[^/]+\.html$/i.test(url.pathname) || (!fromServer && (url.search || url.hash))) throw fail('INVALID_INPUT', 'Only film links from the current mirror are allowed.');
   return url.origin + url.pathname;
 }
 function personUrl(value, mirror, fromServer = false) {
   let url;
-  try { url = new URL(value, mirror); } catch { throw fail('INVALID_INPUT', 'Некорректная ссылка на персону.'); }
-  if (url.origin !== new URL(mirror).origin || url.username || url.password || !/^\/person\/[1-9]\d*-[a-z0-9-]+\/$/i.test(url.pathname) || (!fromServer && (url.search || url.hash))) throw fail('INVALID_INPUT', 'Допустима только ссылка на персону текущего зеркала.');
+  try { url = new URL(value, mirror); } catch { throw fail('INVALID_INPUT', 'Invalid person link.'); }
+  if (url.origin !== new URL(mirror).origin || url.username || url.password || !/^\/person\/[1-9]\d*-[a-z0-9-]+\/$/i.test(url.pathname) || (!fromServer && (url.search || url.hash))) throw fail('INVALID_INPUT', 'Only person links from the current mirror are allowed.');
   return url.origin + url.pathname;
 }
 function parseAccount(html, mirror) {
@@ -52,17 +52,17 @@ function parseAccount(html, mirror) {
   });
   const hasSettings = paths.includes('/settings');
   const hasLogout = paths.includes('/logout');
-  if (!name && hasSettings && hasLogout) name = 'Пользователь HDRezka';
-  if (!name) throw fail('UNSUPPORTED_PROTOCOL', 'Сервер не подтвердил активный аккаунт.');
+  if (!name && hasSettings && hasLogout) name = 'HDRezka user';
+  if (!name) throw fail('UNSUPPORTED_PROTOCOL', 'The server did not confirm an active account.');
   const badge = root.querySelector('.b-tophead-premuser, .b-userset__premium');
   const days = clean(badge).match(/(\d+)\s*(?:дн|день|дня)/i);
   return { id, name, premium: !!badge, ...(days ? { premiumDays: Number(days[1]) } : {}) };
 }
 function parseAccountName(html, expectedId, mirror) {
   const root = siteDocument(html);
-  if (parseAccount(html, mirror)?.id !== expectedId) throw fail('AUTH_REQUIRED', 'Сервер не подтвердил владельца профиля.');
+  if (parseAccount(html, mirror)?.id !== expectedId) throw fail('AUTH_REQUIRED', 'The server did not confirm the profile owner.');
   const name = clean(root.querySelector('head title'));
-  if (!root.querySelector('.b-user__settings') || attr(root.querySelector('input[name="username_id"]'), 'value') !== expectedId || !name || name.length > 200) throw fail('UNSUPPORTED_PROTOCOL', 'Сервер не предоставил имя владельца профиля.');
+  if (!root.querySelector('.b-user__settings') || attr(root.querySelector('input[name="username_id"]'), 'value') !== expectedId || !name || name.length > 200) throw fail('UNSUPPORTED_PROTOCOL', 'The server did not provide the profile owner\'s name.');
   return name;
 }
 function hasMore(root, page, count) {
@@ -82,7 +82,7 @@ function parseContentCard(node, mirror) {
   const url = contentUrl(attr(link, 'href') || attr(node, 'data-url'), mirror, true);
   const id = attr(node, 'data-id') || url.match(/\/(\d+)-[^/]+\.html$/)[1];
   const title = clean(link);
-  if (!numeric(id) || !title) throw fail('UNSUPPORTED_PROTOCOL', 'Неполная карточка каталога.');
+  if (!numeric(id) || !title) throw fail('UNSUPPORTED_PROTOCOL', 'A catalog card is incomplete.');
   const poster = node.querySelector('.b-content__inline_item-cover img');
   const category = attr(node.querySelector('.cat'), 'class') || '';
   const meta = clean(node.querySelector('.b-content__inline_item-link div'));
@@ -92,7 +92,7 @@ function parseContentCard(node, mirror) {
 }
 function parsePage(html, mirror, page) {
   const root = siteDocument(html);
-  if (!root.querySelector('.b-content__inline_items, #user-favorites-holder, .b-favorites_content')) throw fail('UNSUPPORTED_PROTOCOL', 'Не удалось распознать список каталога.');
+  if (!root.querySelector('.b-content__inline_items, #user-favorites-holder, .b-favorites_content')) throw fail('UNSUPPORTED_PROTOCOL', 'The catalog list was not recognised.');
   const items = (root.querySelector('.b-content__inline_items') || root).querySelectorAll('.b-content__inline_item').map(node => parseContentCard(node, mirror));
   return { items, page, hasMore: hasMore(root, page, items.length) };
 }
@@ -106,7 +106,7 @@ function parseEpisodes(html) {
     if (!season) season = Number((attr(node.parentNode, 'id') || '').match(/simple-episodes-list-(\d+)/)?.[1]);
     // Site exposes episode-only cartoons without seasons; their single season is 1.
     if (!season && !root.querySelector('.b-simple_season__item')) season = 1;
-    if (!Number.isInteger(season) || season < 1 || !numeric(episodeId) || !Number.isInteger(episode) || episode < 0) throw fail('UNSUPPORTED_PROTOCOL', 'Не распознаны номера серий.');
+    if (!Number.isInteger(season) || season < 1 || !numeric(episodeId) || !Number.isInteger(episode) || episode < 0) throw fail('UNSUPPORTED_PROTOCOL', 'Episode numbers were not recognised.');
     return { season, episode, title: clean(node) };
   }).filter(item => { const key = `${item.season}:${item.episode}`; if (seen.has(key)) return false; seen.add(key); return true; });
 }
@@ -146,12 +146,12 @@ function applyWatched(episodes, html) {
 }
 function translatorSelection(value) {
   const match = typeof value === 'string' && value.match(/^(\d{1,16})(?:~([01])~([01])~([01]))?$/);
-  if (!match || Number(match[1]) <= 0) throw fail('INVALID_INPUT', 'Некорректная озвучка.');
+  if (!match || Number(match[1]) <= 0) throw fail('INVALID_INPUT', 'Invalid voiceover.');
   return { providerId: match[1], flags: { is_camrip: match[2] || '0', is_ads: match[3] || '0', is_director: match[4] || '0' } };
 }
 function translatorKey(providerId, camrip = '0', ads = '0', director = '0') {
   const flags = [camrip, ads, director];
-  if (!numeric(providerId) || flags.some(value => value !== '0' && value !== '1')) throw fail('UNSUPPORTED_PROTOCOL', 'Сервер предоставил неизвестный вариант озвучки.');
+  if (!numeric(providerId) || flags.some(value => value !== '0' && value !== '1')) throw fail('UNSUPPORTED_PROTOCOL', 'The server provided an unknown voiceover option.');
   return flags.some(value => value === '1') ? [providerId, ...flags].join('~') : providerId;
 }
 function nodeTranslatorKey(node) {
@@ -167,19 +167,19 @@ function parseRating(node, scoreSelector, source) {
 function parseQuickRating(html, expectedUrl, mirror) {
   const root = document(html);
   const bubbles = root.querySelectorAll('.b-content__bubble');
-  if (bubbles.length > 1) throw fail('UNSUPPORTED_PROTOCOL', 'Сервер вернул неоднозначный рейтинг фильма.');
+  if (bubbles.length > 1) throw fail('UNSUPPORTED_PROTOCOL', 'The server returned an ambiguous film rating.');
   const scope = bubbles[0] || root;
   const links = scope.querySelectorAll('.b-content__bubble_title a');
   const ratings = scope.querySelectorAll('.b-content__bubble_rating');
-  if (links.length !== 1 || ratings.length !== 1 || ratings[0].querySelectorAll('b').length !== 1) throw fail('UNSUPPORTED_PROTOCOL', 'Сервер вернул неполный рейтинг фильма.');
+  if (links.length !== 1 || ratings.length !== 1 || ratings[0].querySelectorAll('b').length !== 1) throw fail('UNSUPPORTED_PROTOCOL', 'The server returned an incomplete film rating.');
   let linkedUrl;
   try { linkedUrl = contentUrl(attr(links[0], 'href'), mirror, true); }
-  catch { throw fail('UNSUPPORTED_PROTOCOL', 'Сервер вернул рейтинг другого фильма.'); }
-  if (linkedUrl !== contentUrl(expectedUrl, mirror)) throw fail('UNSUPPORTED_PROTOCOL', 'Сервер вернул рейтинг другого фильма.');
+  catch { throw fail('UNSUPPORTED_PROTOCOL', 'The server returned another film\'s rating.'); }
+  if (linkedUrl !== contentUrl(expectedUrl, mirror)) throw fail('UNSUPPORTED_PROTOCOL', 'The server returned another film\'s rating.');
   const rating = ratings[0];
   const score = clean(rating?.querySelector('b'));
   const value = Number(score.replace(',', '.'));
-  if (!/^\d+(?:[.,]\d+)?$/.test(score) || !Number.isFinite(value) || value < 0 || value > 10) throw fail('UNSUPPORTED_PROTOCOL', 'Сервер предоставил некорректный рейтинг фильма.');
+  if (!/^\d+(?:[.,]\d+)?$/.test(score) || !Number.isFinite(value) || value < 0 || value > 10) throw fail('UNSUPPORTED_PROTOCOL', 'The server provided an invalid film rating.');
   const votes = clean(rating).replace(score, '').match(/\((\d[\d ]*)\)/)?.[1]?.trim();
   return { score, ...(votes ? { votes } : {}) };
 }
@@ -261,7 +261,7 @@ function parseDetails(html, url, mirror) {
   const root = siteDocument(html);
   const id = attr(root.querySelector('#post_id'), 'value') || attr(root.querySelector('#user-favorites-holder, .b-userset__fav_holder_data'), 'data-post_id');
   const title = clean(root.querySelector('.b-post__title h1, .b-post__title'));
-  if (!numeric(id) || !title) throw fail('UNSUPPORTED_PROTOCOL', 'Не удалось распознать страницу фильма.');
+  if (!numeric(id) || !title) throw fail('UNSUPPORTED_PROTOCOL', 'The film page was not recognised.');
   const init = html.match(/initCDN(Series|Movies)Events\(\s*\d+\s*,\s*(\d+)/);
   const nodes = root.querySelectorAll('.b-translator__item').filter(node => numeric(attr(node, 'data-translator_id')));
   const translators = [...new Map(nodes.map(node => { const choice = { id: nodeTranslatorKey(node), name: clean(node) || attr(node, 'title') }; return [choice.id, choice]; })).values()].filter(item => item.name);
@@ -269,7 +269,7 @@ function parseDetails(html, url, mirror) {
   const initialKey = movieInit ? translatorKey(movieInit[1], movieInit[2], movieInit[3], movieInit[4]) : init?.[2];
   const activeKeys = nodes.filter(node => node.classList.contains('active')).map(nodeTranslatorKey);
   let selectedTranslatorId = activeKeys.find(key => key === initialKey) || activeKeys[0] || initialKey;
-  if (!translators.length && initialKey) translators.push({ id: initialKey, name: 'Основная озвучка' });
+  if (!translators.length && initialKey) translators.push({ id: initialKey, name: 'Default voiceover' });
   if (!selectedTranslatorId && translators.length) selectedTranslatorId = translators[0].id;
   const fields = {};
   root.querySelectorAll('.b-post__info tr').forEach(row => { const cells = row.querySelectorAll('td'); if (cells.length >= 2) fields[clean(cells[0]).replace(/:$/, '')] = cells[1]; });
@@ -313,7 +313,7 @@ function parsePerson(html, url, mirror) {
   const canonicalUrl = personUrl(url, mirror);
   const id = canonicalUrl.match(/\/person\/(\d+)-/)[1];
   const name = clean(person?.querySelector('.b-post__title .t1'));
-  if (!person || !name) throw fail('UNSUPPORTED_PROTOCOL', 'Не удалось распознать страницу персоны.');
+  if (!person || !name) throw fail('UNSUPPORTED_PROTOCOL', 'The person page was not recognised.');
   const originalName = clean(person.querySelector('.b-post__title .t2')) || undefined;
   const image = person.querySelector('.b-sidecover img');
   const photo = mediaUrl(attr(image, 'data-src') || attr(image, 'src'), mirror);
@@ -359,20 +359,20 @@ function parseTrailer(code) {
       return { url: url.origin + url.pathname + youtubeSearch(url.searchParams) };
     } catch { /* Try the next iframe. */ }
   }
-  throw fail('UNSUPPORTED_PROTOCOL', 'Сервер предоставил недопустимую ссылку на трейлер.');
+  throw fail('UNSUPPORTED_PROTOCOL', 'The server provided a trailer link that is not allowed.');
 }
 // Stream deobfuscation adapted from ndenissov/HDRezka, Copyright (c) 2023-2025 Nikita Denissov (MIT).
 // Full license is retained below.
 function decodeStream(encoded) {
-  if (typeof encoded !== 'string' || !encoded) throw fail('UNSUPPORTED_PROTOCOL', 'Сервер не предоставил видеопотоки.');
+  if (typeof encoded !== 'string' || !encoded) throw fail('UNSUPPORTED_PROTOCOL', 'The server provided no video streams.');
   if (encoded.startsWith('[')) return encoded;
-  if (!encoded.startsWith('#h')) throw fail('UNSUPPORTED_PROTOCOL', 'Неизвестный формат видеопотока.');
+  if (!encoded.startsWith('#h')) throw fail('UNSUPPORTED_PROTOCOL', 'Unknown video stream format.');
   const stripped = encoded.replace(/^#h|\/\/_\/\/|(?:I[01UV]|[JQ][EF]|X[kl])(?:[A4][=hjk]|[B5][Ae])|(?:I[Sy]|[JQ]C|Xi)(?:[EMQ][=hjk]|[FNR][Ae])/g, '');
-  if (!/^[A-Za-z0-9+/]*={0,2}$/.test(stripped)) throw fail('UNSUPPORTED_PROTOCOL', 'Не удалось расшифровать видеопотоки.');
+  if (!/^[A-Za-z0-9+/]*={0,2}$/.test(stripped)) throw fail('UNSUPPORTED_PROTOCOL', 'Could not decode the video streams.');
   return Buffer.from(stripped, 'base64').toString('utf8');
 }
 function tracks(value) {
-  if (typeof value !== 'string') throw fail('UNSUPPORTED_PROTOCOL', 'Некорректный список потоков или субтитров.');
+  if (typeof value !== 'string') throw fail('UNSUPPORTED_PROTOCOL', 'Invalid list of streams or subtitles.');
   return Array.from(value.matchAll(/\[([^\]]+)\]([\s\S]*?)(?=,\[|$)/g), match => ({ label: clean(parse(match[1])), urls: match[2].split(/\s+or\s+/) }));
 }
 function parseStreams(data) {
@@ -380,28 +380,28 @@ function parseStreams(data) {
   for (const group of tracks(decodeStream(data.url))) {
     for (const raw of group.urls) {
       const url = mediaUrl(raw.trim());
-      if (!url) throw fail('UNSUPPORTED_PROTOCOL', 'Сервер предоставил недопустимую ссылку на видео.');
+      if (!url) throw fail('UNSUPPORTED_PROTOCOL', 'The server provided a video link that is not allowed.');
       const hdr = group.label.match(/Dolby\s*Vision|HDR10\+?|HDR|\bDV\b/i)?.[0];
       variants.push({ id: `${group.label}:${variants.length}`, label: group.label, url, height: Number(group.label.match(/(\d{3,4})p?/)?.[1]) || undefined, mime: /\.m3u8(?:[?#]|$)/.test(url) ? 'application/vnd.apple.mpegurl' : /\.mp4(?:[?#]|$)/.test(url) ? 'video/mp4' : undefined, ...(hdr ? { hdr } : {}) });
     }
   }
-  if (!variants.length) throw fail('UNSUPPORTED_PROTOCOL', 'В ответе нет доступных видеопотоков.');
+  if (!variants.length) throw fail('UNSUPPORTED_PROTOCOL', 'The response contains no available video streams.');
   const subtitles = tracks(data.subtitle || '').map((track, index) => {
     const url = mediaUrl(track.urls[0]);
-    if (!url) throw fail('UNSUPPORTED_PROTOCOL', 'Сервер предоставил недопустимую ссылку на субтитры.');
+    if (!url) throw fail('UNSUPPORTED_PROTOCOL', 'The server provided a subtitle link that is not allowed.');
     const language = data.subtitle_lns?.[track.label];
     return { id: language || String(index), label: track.label, language, url, format: /\.vtt(?:[?#]|$)/.test(url) ? 'vtt' : /\.srt(?:[?#]|$)/.test(url) ? 'srt' : undefined };
   });
   return { variants, subtitles };
 }
 function subtitleText(source) {
-  if (typeof source !== 'string') throw fail('UNSUPPORTED_PROTOCOL', 'Некорректные субтитры.');
+  if (typeof source !== 'string') throw fail('UNSUPPORTED_PROTOCOL', 'Invalid subtitles.');
   if (/^\uFEFF?WEBVTT(?:[ \t]|\r?\n|$)/.test(source)) return source;
   const normalized = source.replace(/^\uFEFF/, '').replace(/\r\n?/g, '\n');
   let count = 0;
   const converted = normalized.replace(/^(\d{2,}:[0-5]\d:[0-5]\d),(\d{3})([ \t]+-->[ \t]+)(\d{2,}:[0-5]\d:[0-5]\d),(\d{3})(?=[ \t]*$)/gm,
     (_, start, startMs, arrow, end, endMs) => { count++; return `${start}.${startMs}${arrow}${end}.${endMs}`; });
-  if (!count || /<html|<!doctype/i.test(source)) throw fail('UNSUPPORTED_PROTOCOL', 'Формат субтитров не поддерживается.');
+  if (!count || /<html|<!doctype/i.test(source)) throw fail('UNSUPPORTED_PROTOCOL', 'The subtitle format is not supported.');
   return 'WEBVTT\n\n' + converted;
 }
 function parseBookmarkLists(html) {
@@ -411,13 +411,13 @@ function parseBookmarkLists(html) {
     const count = /^\d+$/.test(text) && Number.isSafeInteger(Number(text)) ? Number(text) : undefined;
     return { id: attr(node, 'data-cat_id'), name: clean(node.querySelector('.name')), ...(count === undefined ? {} : { count }) };
   });
-  if (items.some(item => !numeric(item.id) || !item.name)) throw fail('UNSUPPORTED_PROTOCOL', 'Не удалось распознать списки закладок.');
-  if (!items.length && !root.querySelector('#user-favorites-holder, .b-favorites_content__cats_nolist')) throw fail('UNSUPPORTED_PROTOCOL', 'Не удалось распознать списки закладок.');
+  if (items.some(item => !numeric(item.id) || !item.name)) throw fail('UNSUPPORTED_PROTOCOL', 'The bookmark lists were not recognised.');
+  if (!items.length && !root.querySelector('#user-favorites-holder, .b-favorites_content__cats_nolist')) throw fail('UNSUPPORTED_PROTOCOL', 'The bookmark lists were not recognised.');
   return items;
 }
 function parseContinue(html, mirror) {
   const root = siteDocument(html);
-  if (!root.querySelector('.b-videosaves__list, #videosaves-list')) throw fail('UNSUPPORTED_PROTOCOL', 'Не удалось распознать список продолжения просмотра.');
+  if (!root.querySelector('.b-videosaves__list, #videosaves-list')) throw fail('UNSUPPORTED_PROTOCOL', 'The continue watching list was not recognised.');
   return root.querySelectorAll('.b-videosaves__list_item').filter(node => !node.querySelector('.th') && node.querySelector('.title a')).map(node => {
     const link = node.querySelector('.title a');
     const url = contentUrl(attr(link, 'href'), mirror, true);

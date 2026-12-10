@@ -28,7 +28,7 @@ function latestSeriesPositions(records) {
 }
 function createProgressStore(file) {
   let entries;
-  const error = () => fail('PROGRESS_STORAGE', 'Не удалось прочитать или сохранить позиции на устройстве. Проверьте локальное хранилище.');
+  const error = () => fail('PROGRESS_STORAGE', 'Could not read or save watch positions on this device. Check local storage.');
   function write(next) {
     const temporary = file + '.' + crypto.randomBytes(6).toString('hex') + '.tmp';
     let fd;

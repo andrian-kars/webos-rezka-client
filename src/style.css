@@ -210,3 +210,5 @@ button:focus-visible,input:focus-visible,summary:focus-visible,[tabindex]:focus-
 .boot-content{display:flex;flex-direction:column;align-items:center;gap:1rem;width:min(100%,28rem);text-align:center;overflow-wrap:anywhere}
 .boot-mark{width:130px;height:130px;margin-bottom:1rem}
 .boot-content .skeleton-line{max-width:13rem}
+
+.language-select{max-width:30rem;margin-bottom:1.5rem}

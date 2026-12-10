@@ -31,12 +31,12 @@ test('RPC exposes safe, actionable known error categories', async () => {
   const failure = await rpc({ method: 'bookmarkLists', params: {} });
   assert.equal(failure.errorCode, 'AUTH_REQUIRED');
   assert.equal(failure.retryable, false);
-  assert.match(failure.errorText, /Войдите/);
+  assert.match(failure.errorText, /Sign in/);
   assert.ok(!failure.errorText.includes('secret'));
 });
 
 test('RPC preserves explicitly public provider diagnostics but never raw error text', async () => {
   const { fail } = require('../service/parsers.cjs');
-  const rpc = createDispatcher({ async dispatch() { throw fail('UNSUPPORTED_PROTOCOL', 'Сервер не подтвердил активный аккаунт.'); } });
-  assert.equal((await rpc({ method: 'status', params: {} })).errorText, 'Сервер не подтвердил активный аккаунт.');
+  const rpc = createDispatcher({ async dispatch() { throw fail('UNSUPPORTED_PROTOCOL', 'The server did not confirm an active account.'); } });
+  assert.equal((await rpc({ method: 'status', params: {} })).errorText, 'The server did not confirm an active account.');
 });
