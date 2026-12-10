@@ -64,7 +64,7 @@ npm ci --ignore-scripts --omit=dev --prefix service
 npm run dev -- --fixture
 ```
 
-Open `http://127.0.0.1:5173`. Fixture mode uses demo data only (login `demo@example.test`, password `demo-only`) and needs `ffmpeg` once, to create a test video.
+Open `http://127.0.0.1:5173`. Fixture mode uses demo data only (login `demo@example.test`, password `demo-only`) and needs Google Chrome, which makes a test video on the first run.
 
 | Command | What it does |
 | --- | --- |
