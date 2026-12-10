@@ -130,7 +130,7 @@ function createProvider({ transport, progressFile, progress, lookup = dnsLookup 
     // A blank error page, as the site sends when it is down, is reported by its status.
     if (response.body.trim() || response.status >= 200 && response.status < 300) p.document(response.body);
     if (response.status === 401) throw p.fail('AUTH_REQUIRED', 'You need to sign in to your account.');
-    if (response.status < 200 || response.status >= 300) throw p.fail('HTTP_ERROR', `The server returned HTTP ${response.status}.`, response.status >= 500 || response.status === 429);
+    if (response.status < 200 || response.status >= 300) throw Object.assign(p.fail('HTTP_ERROR', `The server returned HTTP ${response.status}.`, response.status >= 500 || response.status === 429), { status: response.status });
     const signInPage = response.body.trim() !== '' && p.isSignInPage(response.body);
     if (signInPage && !canonicalContext && path !== '/ajax/login/') throw p.fail('AUTH_REQUIRED', 'This mirror opens only after you sign in.');
     if (canonicalContext) {
@@ -289,7 +289,14 @@ function createProvider({ transport, progressFile, progress, lookup = dnsLookup 
         if (collection !== undefined && (category || genre || best || typeof collection !== 'string' || !/^\d{1,10}-[a-z0-9-]{1,150}$/.test(collection))) throw p.fail('INVALID_INPUT', 'Unknown collection.');
         const base = collection ? `/collections/${collection}/` : category ? `/${[category, best && 'best', genre, year].filter(Boolean).join('/')}/` : '/';
         const path = listingPath(base, page) + (params.sort && params.sort !== 'new' && !best ? `?filter=${params.sort}` : '');
-        return p.parsePage(await request(path), transport.mirror, page);
+        let html;
+        try { html = await request(path); }
+        catch (error) {
+          // The site lists collections of films that are not out yet, but has no page for them.
+          if (collection && error.status === 404) return { items: [], page, hasMore: false };
+          throw error;
+        }
+        return p.parsePage(html, transport.mirror, page);
       }
       case 'collections': {
         const page = pageNumber(params.page);

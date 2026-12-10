@@ -80,6 +80,20 @@ test('catalog parser preserves titles and finite pagination', () => {
   assert.throws(() => parsePage('<html>maintenance</html>', mirror, 1), failCode('UNSUPPORTED_PROTOCOL'));
 });
 
+const listCard = (id, href, info = '', title = 'Card') => `<div class="b-content__inline_item" data-id="${id}"><div class="b-content__inline_item-cover"><span class="cat cartoons"></span>${info && `<span class="info">${info}</span>`}</div><div class="b-content__inline_item-link"><a href="${href}">${title}</a><div>2013 - ..., Comedy</div></div></div>`;
+const listPage = cards => `<div id="main"><div class="b-content__inline_items">${cards.join('')}</div></div>`;
+test('one unusual card does not hide the rest of a list', () => {
+  const page = parsePage(listPage([listCard(1, '/films/drama/1-a.html'), listCard(2, '/podcasts/2-b.html'), listCard(3, '/show/musical/3-c.html')]), mirror, 1);
+  assert.deepEqual(page.items.map(item => item.id), ['1', '3']);
+  assert.throws(() => parsePage(listPage([listCard(2, '/podcasts/2-b.html')]), mirror, 1), failCode('INVALID_INPUT'));
+});
+test('cartoons and anime with seasons are series', () => {
+  const type = (info, path = '/cartoons/comedy/1-a.html') => parsePage(listPage([listCard(1, path, info)]), mirror, 1).items[0].type;
+  assert.equal(type('9 сезон, 10 серия'), 'series');
+  assert.equal(type('Завершен (все серии)', '/animation/drama/1-a.html'), 'series');
+  assert.equal(type(''), 'movie');
+});
+
 test('verified account requires actual member id and server user menu; Premium badge is not inferred from local data', () => {
   assert.deepEqual(parseAccount(fixture('account')), { id: '91', name: 'Fixture User', premium: true, premiumDays: 17 });
   assert.equal(parseAccount(fixture('catalog')), null);
@@ -281,6 +295,13 @@ test('collections list only their own pages on the mirror and open as a catalog'
     await assert.rejects(provider.dispatch('catalog', params), failCode('INVALID_INPUT'), JSON.stringify(params));
   }
   await assert.rejects(provider.dispatch('collections', {}), failCode('UNSUPPORTED_PROTOCOL'));
+});
+
+test('a listed collection without a page opens empty, but other missing pages are errors', async () => {
+  const { provider, transport } = setup([]);
+  transport.request = async url => ({ status: 404, headers: {}, url: mirror + url, body: '<html>Not found</html>' });
+  assert.deepEqual(await provider.dispatch('catalog', { collection: '4652-filmy-2027-goda' }), { items: [], page: 1, hasMore: false });
+  await assert.rejects(provider.dispatch('catalog', { category: 'films' }), failCode('HTTP_ERROR'));
 });
 
 test('catalog builds genre and sort paths and rejects anything else', async () => {

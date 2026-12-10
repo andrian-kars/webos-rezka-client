@@ -35,7 +35,7 @@ function mediaUrl(value, mirror) {
 function contentUrl(value, mirror, fromServer = false) {
   let url;
   try { url = new URL(value, mirror); } catch { throw fail('INVALID_INPUT', 'Invalid film link.'); }
-  if (url.origin !== new URL(mirror).origin || url.username || url.password || !/^\/(films|series|cartoons|animation)\/(?:[a-z0-9-]+\/)*\d+-[^/]+\.html$/i.test(url.pathname) || (!fromServer && (url.search || url.hash))) throw fail('INVALID_INPUT', 'Only film links from the current mirror are allowed.');
+  if (url.origin !== new URL(mirror).origin || url.username || url.password || !/^\/(films|series|cartoons|animation|show)\/(?:[a-z0-9-]+\/)*\d+-[^/]+\.html$/i.test(url.pathname) || (!fromServer && (url.search || url.hash))) throw fail('INVALID_INPUT', 'Only film links from the current mirror are allowed.');
   return url.origin + url.pathname;
 }
 function personUrl(value, mirror, fromServer = false) {
@@ -88,6 +88,13 @@ function seriesStatus(value) {
   if (/(?:^|[(,;·])\s*(?:(?:сериал|проект)\s+)?заверш[её]н(?:\s*\(все серии\))?\s*(?:$|[),;·])/i.test(value)) return 'Завершён';
   if (/(?:19|20)\d{2}\s*[-–—]\s*(?:\.{3}|…)/.test(value)) return 'Выходит';
 }
+// One unusual card must not hide the rest of a list. A list without a single usable card still fails.
+function usable(nodes, read) {
+  let failure;
+  const items = nodes.flatMap(node => { try { return [read(node)]; } catch (error) { failure = failure || error; return []; } });
+  if (failure && !items.length) throw failure;
+  return items;
+}
 function parseContentCard(node, mirror) {
   const link = node.querySelector('.b-content__inline_item-link a');
   const url = contentUrl(attr(link, 'href') || attr(node, 'data-url'), mirror, true);
@@ -97,14 +104,17 @@ function parseContentCard(node, mirror) {
   const poster = node.querySelector('.b-content__inline_item-cover img');
   const category = attr(node.querySelector('.cat'), 'class') || '';
   const meta = clean(node.querySelector('.b-content__inline_item-link div'));
-  const type = /series|serial|tv_series/.test(category) || url.includes('/series/') ? 'series' : 'movie';
-  const status = type === 'series' && (seriesStatus(clean(node.querySelector('.b-content__inline_item-cover .info'))) || seriesStatus(meta));
+  // Cartoons, anime and TV shows can be series too; only series have season or episode text on the cover.
+  const info = clean(node.querySelector('.b-content__inline_item-cover .info'));
+  const type = /series|serial|tv_series/.test(category) || url.includes('/series/') || /сезон|сери[яи]/i.test(info) ? 'series' : 'movie';
+  const status = type === 'series' && (seriesStatus(info) || seriesStatus(meta));
   return { id, url, title, poster: mediaUrl(attr(poster, 'data-src') || attr(poster, 'src'), mirror), meta, type, ...(status ? { status } : {}) };
 }
 function parsePage(html, mirror, page) {
   const root = siteDocument(html);
   if (!root.querySelector('.b-content__inline_items, #user-favorites-holder, .b-favorites_content')) throw fail('UNSUPPORTED_PROTOCOL', 'The catalog list was not recognised.');
-  const items = (root.querySelector('.b-content__inline_items') || root).querySelectorAll('.b-content__inline_item').map(node => parseContentCard(node, mirror));
+  const nodes = (root.querySelector('.b-content__inline_items') || root).querySelectorAll('.b-content__inline_item');
+  const items = usable(nodes, node => parseContentCard(node, mirror));
   return { items, page, hasMore: hasMore(root, page, items.length) };
 }
 function parseCollections(html, mirror, page) {
@@ -445,7 +455,7 @@ function parseBookmarkLists(html) {
 function parseContinue(html, mirror) {
   const root = siteDocument(html);
   if (!root.querySelector('.b-videosaves__list, #videosaves-list')) throw fail('UNSUPPORTED_PROTOCOL', 'The continue watching list was not recognised.');
-  return root.querySelectorAll('.b-videosaves__list_item').filter(node => !node.querySelector('.th') && node.querySelector('.title a')).map(node => {
+  return usable(root.querySelectorAll('.b-videosaves__list_item').filter(node => !node.querySelector('.th') && node.querySelector('.title a')), node => {
     const link = node.querySelector('.title a');
     const url = contentUrl(attr(link, 'href'), mirror, true);
     const id = url.match(/\/(\d+)-[^/]+\.html$/)[1];

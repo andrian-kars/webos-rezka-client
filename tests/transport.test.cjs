@@ -69,6 +69,20 @@ test('sends same-origin form with scoped cookies and restores only the session f
   assert.equal((await transport(mirror, { sessionFile }).request('/')).body, 'none');
 });
 
+test('repeats a read once after a dropped connection, but never a form', async t => {
+  const seen = [];
+  const mirror = await server(t, (req, res) => {
+    seen.push(req.method + req.url);
+    if (req.url === '/always' || req.method === 'POST' || seen.filter(item => item === req.method + req.url).length === 1) req.socket.destroy();
+    else res.end('ok');
+  });
+  const client = transport(mirror);
+  assert.equal((await client.request('/once')).body, 'ok');
+  await assert.rejects(client.request('/always'), code('NETWORK_ERROR'));
+  await assert.rejects(client.request('/form', { method: 'POST', form: { a: '1' } }), code('NETWORK_ERROR'));
+  assert.deepEqual(seen, ['GET/once', 'GET/once', 'GET/always', 'GET/always', 'POST/form']);
+});
+
 test('rejects invalid mirror URLs, unapproved hosts, private HTTP and caller cookie injection', async t => {
   for (const mirror of ['http://hdrezka-home.tv', 'https://hdrezka-home.tv.evil.example', 'https://u:secret@hdrezka-home.tv', 'https://hdrezka-home.tv:8443', 'https://hdrezka-home.tv/a', 'http://127.0.0.1']) {
     assert.throws(() => new RezkaTransport({ mirror }), code('BLOCKED_URL'));

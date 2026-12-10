@@ -8,8 +8,8 @@ Each step is one release and is done when it has tests, both languages and a che
 | --- | --- | --- | --- |
 | 0 | Up-to-date packages | Small | Done |
 | 1 | Genres and sorting | Small | Built in 0.3.0, TV check left |
-| 2 | Best of the year, and new rows on Home | Small | Built in 0.4.0, site and TV check left |
-| 3 | Collections | Medium | Built in 0.5.0, site and TV check left |
+| 2 | Best of the year, and new rows on Home | Small | Built in 0.4.0, TV check left |
+| 3 | Collections | Medium | Built in 0.5.0, TV check left |
 | 4 | Player settings | Medium | Built in 0.6.0, TV check left |
 | 5 | Settings screen | Medium | Built in 0.7.0, TV check left |
 | 6 | Better search | Medium | |

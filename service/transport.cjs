@@ -157,7 +157,13 @@ class RezkaTransport {
   async _follow(initial, method, body, headers, context) {
     let url = initial;
     for (let redirects = 0; ; redirects++) {
-      const result = await this._single(url, method, body, headers, context);
+      let result;
+      try { result = await this._single(url, method, body, headers, context); }
+      catch (error) {
+        // The site sometimes drops a connection. Repeating a read is safe; repeating a form is not.
+        if (!error.dropped || method === 'POST') throw error;
+        result = await this._single(url, method, body, headers, context);
+      }
       if (!REDIRECTS.has(result.status) || !result.headers.location) return result;
       if (redirects >= 5) throw failure('REDIRECT_LIMIT', 'The mirror redirected too many times.', true);
       const next = this._url(result.headers.location, url.href);
@@ -232,7 +238,7 @@ class RezkaTransport {
           });
           if (decoded !== res) res.pipe(decoded);
         });
-        req.on('error', error => finish(failure(/CERT|TLS|SSL/.test(error.code || '') ? 'TLS_ERROR' : 'NETWORK_ERROR', 'Could not securely connect to the mirror. Check your connection and mirror settings.', true)));
+        req.on('error', error => finish(Object.assign(failure(/CERT|TLS|SSL/.test(error.code || '') ? 'TLS_ERROR' : 'NETWORK_ERROR', 'Could not securely connect to the mirror. Check your connection and mirror settings.', true), { dropped: error.code === 'ECONNRESET' || error.code === 'EPIPE' })));
         req.end(body);
       } catch (_) { finish(failure('INVALID_REQUEST', 'The request could not be created.')); }
     });
