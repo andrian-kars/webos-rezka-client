@@ -36,6 +36,14 @@ test('every service message has a Ukrainian translation', () => {
   assert.deepEqual(missing, [])
 })
 
+test('every genre has a name and a Ukrainian translation', () => {
+  const { names, categories } = JSON.parse(read('src/genres.json'))
+  for (const [category, slugs] of Object.entries(categories)) {
+    assert.equal(new Set(slugs).size, slugs.length, category)
+    for (const slug of slugs) assert.ok(uk[names[slug]], `${category}/${slug}`)
+  }
+})
+
 test('translations keep their placeholders and the interface has no Russian-only letters', () => {
   const names = text => (text.match(/\{\w+\}/g) || []).sort().join()
   for (const [en, value] of Object.entries(uk)) {

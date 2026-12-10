@@ -7,7 +7,7 @@ Each step is one release and is done when it has tests, both languages and a che
 | Step | Feature | Size | Status |
 | --- | --- | --- | --- |
 | 0 | Up-to-date packages | Small | Done |
-| 1 | Genres and sorting | Small | In progress |
+| 1 | Genres and sorting | Small | Done in 0.3.0 |
 | 2 | Best of the year, and new rows on Home | Small | |
 | 3 | Collections | Medium | |
 | 4 | Player settings | Medium | |
@@ -22,7 +22,7 @@ Each step is one release and is done when it has tests, both languages and a che
 
 ### 1. Genres and sorting
 
-Films, Series, Cartoons and Anime get a genre list and four orders: New, Popular, Watching now and Coming soon. The site serves these as `/films/action/` and `?filter=popular|watching|soon`.
+Films, Series, Cartoons and Anime get a genre list and four orders: Recently added, Popular, Watching now and Coming soon. The site serves these as `/films/action/` and `?filter=popular|watching|soon`.
 
 ### 2. Best of the year, and new rows on Home
 

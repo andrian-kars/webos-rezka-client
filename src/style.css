@@ -174,6 +174,7 @@ button:focus-visible,input:focus-visible,summary:focus-visible,[tabindex]:focus-
 .search-history-query{min-height:2.35rem;padding:.42rem .72rem;border-radius:.4rem;background:#191d22;font-size:.74rem;color:#cdd1d5}
 .bookmarks-toolbar{display:flex;align-items:end;gap:1rem;flex-wrap:wrap;margin-bottom:1.5rem;max-width:26rem}
 .bookmarks-toolbar>.tv-select{min-width:18rem;flex:1}
+.catalog-toolbar{max-width:42rem}
 .empty-message{color:var(--muted);font-size:.9rem;padding:1.4rem 0}
 .pagination-error{display:flex;align-items:center;justify-content:center;gap:1rem;color:#f7ccb6;font-size:.78rem;padding:1.2rem 0}.pagination-error button{min-height:2.4rem;padding:.45rem .8rem;font-size:.74rem}
 @media(max-width:720px){.bookmarks-toolbar{max-width:none}.bookmarks-toolbar>.tv-select{min-width:0;width:100%}}

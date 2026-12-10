@@ -270,10 +270,11 @@ function createProvider({ transport, progressFile, progress, lookup = dnsLookup 
         return { account: null, mirror: transport.mirror, capabilities: { progress: false, episodeSync: false, watched: false } };
       case 'catalog': {
         const page = pageNumber(params.page);
-        const category = params.category || '';
-        if (!['', 'films', 'series', 'cartoons', 'animation'].includes(category) || ![undefined, 'new', 'popular'].includes(params.sort)) throw p.fail('INVALID_INPUT', 'Unknown category or sort order.');
-        const base = category ? `/${category}/` : '/';
-        const path = listingPath(base, page) + (params.sort === 'popular' ? '?filter=popular' : '');
+        const category = params.category || '', genre = params.genre || '';
+        if (!['', 'films', 'series', 'cartoons', 'animation'].includes(category) || ![undefined, 'new', 'popular', 'watching', 'soon'].includes(params.sort)) throw p.fail('INVALID_INPUT', 'Unknown category or sort order.');
+        if (genre && (!category || typeof genre !== 'string' || !/^[a-z-]{2,30}$/.test(genre))) throw p.fail('INVALID_INPUT', 'Unknown genre.');
+        const base = category ? `/${category}/${genre ? `${genre}/` : ''}` : '/';
+        const path = listingPath(base, page) + (params.sort && params.sort !== 'new' ? `?filter=${params.sort}` : '');
         return p.parsePage(await request(path), transport.mirror, page);
       }
       case 'search': {
