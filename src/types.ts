@@ -1,6 +1,6 @@
 export interface Account { id: string; name: string; premium: boolean | null; premiumDays?: number }
 export interface Status { account: Account | null; mirror: string; capabilities: { progress: boolean; watched: boolean; episodeSync?: boolean }; warnings?: string[] }
-export interface Content { id: string; url: string; title: string; poster?: string; meta?: string; type: 'movie' | 'series'; rating?: string; status?: string }
+export interface Content { id: string; url: string; title: string; poster?: string; meta?: string; type: 'movie' | 'series' | 'collection'; rating?: string; status?: string; count?: number }
 export type CatalogSort = 'new' | 'popular' | 'watching' | 'soon' | 'best'
 export interface Page<T = Content> { items: T[]; page: number; hasMore: boolean }
 export interface Translator { id: string; name: string }
@@ -28,7 +28,8 @@ export interface Methods {
   configure: { params: { mirror: string }; result: Status }
   login: { params: { username: string; password: string }; result: Status }
   logout: { params: Record<string, never>; result: Status }
-  catalog: { params: { category?: string; genre?: string; sort?: CatalogSort; year?: number; page?: number }; result: Page }
+  collections: { params: { page?: number }; result: Page }
+  catalog: { params: { category?: string; collection?: string; genre?: string; sort?: CatalogSort; year?: number; page?: number }; result: Page }
   search: { params: { query: string; page?: number }; result: Page }
   details: { params: { url: string; translatorId?: string }; result: Details }
   person: { params: { url: string }; result: PersonDetails }

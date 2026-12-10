@@ -20,7 +20,7 @@
 
 ## Features
 
-- Catalog by genre and order, search, and film and series pages with trailers, ratings, franchises and release schedules.
+- Catalog by genre and order, the site's collections, search, and film and series pages with trailers, ratings, franchises and release schedules.
 - Cast and directors, each with their filmography.
 - Voiceover, season and episode selection before playback starts.
 - Quality up to 4K where the site and your account provide it. The site's files are SDR.

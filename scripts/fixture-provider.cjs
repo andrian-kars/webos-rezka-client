@@ -49,6 +49,7 @@ function createFixtureProvider() {
         state.account = { id: 'fixture-user', name: 'Локальный тест', premium: true, premiumDays: 30 }; return status();
       case 'logout': state.account = null; return status();
       case 'catalog': return page(params.category === 'series' ? items.filter(item => item.type === 'series') : params.category === 'films' ? items.filter(item => item.type === 'movie') : items);
+      case 'collections': return page([{ id: '1-test-collection', url: 'https://hdrezka-home.tv/collections/1-test-collection/', title: 'Тестовая подборка', type: 'collection', count: 4 }]);
       case 'search':
         if (params.query === 'slow') await new Promise(resolve => setTimeout(resolve, 500));
         return page(params.query === 'slow' ? [items[0]] : items.filter(item => item.title.toLowerCase().includes(params.query.toLowerCase())));

@@ -276,9 +276,15 @@ function createProvider({ transport, progressFile, progress, lookup = dnsLookup 
         if (genre && (!category || typeof genre !== 'string' || !/^[a-z-]{2,30}$/.test(genre))) throw p.fail('INVALID_INPUT', 'Unknown genre.');
         const best = params.sort === 'best', year = params.year;
         if (best && !category || year !== undefined && (!best || !Number.isInteger(year) || year < 1890 || year > 2100)) throw p.fail('INVALID_INPUT', 'Unknown category or sort order.');
-        const base = category ? `/${[category, best && 'best', genre, year].filter(Boolean).join('/')}/` : '/';
+        const collection = params.collection;
+        if (collection !== undefined && (category || genre || best || typeof collection !== 'string' || !/^\d{1,10}-[a-z0-9-]{1,150}$/.test(collection))) throw p.fail('INVALID_INPUT', 'Unknown collection.');
+        const base = collection ? `/collections/${collection}/` : category ? `/${[category, best && 'best', genre, year].filter(Boolean).join('/')}/` : '/';
         const path = listingPath(base, page) + (params.sort && params.sort !== 'new' && !best ? `?filter=${params.sort}` : '');
         return p.parsePage(await request(path), transport.mirror, page);
+      }
+      case 'collections': {
+        const page = pageNumber(params.page);
+        return p.parseCollections(await request(listingPath('/collections/', page)), transport.mirror, page);
       }
       case 'search': {
         const page = pageNumber(params.page);

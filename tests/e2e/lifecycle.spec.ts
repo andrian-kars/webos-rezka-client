@@ -327,7 +327,7 @@ test('sidebar arrows avoid poster measurements and include Profile and the save 
     retry.textContent = 'Повторить'
     document.querySelector('.sidebar-account')!.appendChild(retry)
   })
-  await page.locator('[data-nav-id="nav-animation"]').focus()
+  await page.locator('[data-nav-id="nav-collections"]').focus()
   await page.keyboard.press('ArrowDown')
   await expect(page.locator('[data-nav-id="nav-profile"]')).toBeFocused()
   await page.keyboard.press('ArrowDown')
@@ -335,7 +335,7 @@ test('sidebar arrows avoid poster measurements and include Profile and the save 
   await page.keyboard.press('ArrowUp')
   await expect(page.locator('[data-nav-id="nav-profile"]')).toBeFocused()
   await page.locator('[data-nav-id="nav-test-retry"]').evaluate(button => { (button as HTMLButtonElement).disabled = true })
-  await page.locator('[data-nav-id="nav-animation"]').focus()
+  await page.locator('[data-nav-id="nav-collections"]').focus()
   await page.keyboard.press('ArrowDown')
   await expect(page.locator('[data-nav-id="nav-profile"]')).toBeFocused()
 })

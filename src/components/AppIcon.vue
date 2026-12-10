@@ -7,6 +7,7 @@ const paths = {
   series: 'M3 7h18v14H3V7ZM3 7l18-4-1-3L2 4l1 3M7 3l3 3M14 2l3 3',
   cartoons: 'M8 5 5 2v6a8 8 0 1 0 14 0V2l-3 3M8 11h.01M16 11h.01M9 16q3 2 6 0',
   anime: 'm12 2 3 7 7 3-7 3-3 7-3-7-7-3 7-3 3-7Z',
+  collections: 'M3 9h18v12H3V9ZM5 6h14M8 3h8',
   user: 'M12 3a4 4 0 1 0 0 8 4 4 0 0 0 0-8ZM4 21v-2a8 6 0 0 1 16 0v2',
   settings: 'M4 7h16M4 17h16M9 4v6M15 14v6',
   back: 'M20 12H4m7-7-7 7 7 7',

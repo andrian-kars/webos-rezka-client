@@ -104,6 +104,22 @@ function parsePage(html, mirror, page) {
   const items = (root.querySelector('.b-content__inline_items') || root).querySelectorAll('.b-content__inline_item').map(node => parseContentCard(node, mirror));
   return { items, page, hasMore: hasMore(root, page, items.length) };
 }
+function parseCollections(html, mirror, page) {
+  const list = siteDocument(html).querySelector('.b-content__collections_list');
+  if (!list) throw fail('UNSUPPORTED_PROTOCOL', 'The collections were not recognised.');
+  const items = list.querySelectorAll('.b-content__collections_item').flatMap(node => {
+    const link = node.querySelector('a.title');
+    const title = clean(link);
+    let url;
+    try { url = new URL(attr(link, 'href') || attr(node, 'data-url') || '', mirror); } catch { return []; }
+    const id = url.origin === new URL(mirror).origin && url.pathname.match(/^\/collections\/(\d{1,10}-[a-z0-9-]{1,150})\/$/)?.[1];
+    if (!id || !title) return [];
+    const count = clean(node.querySelector('.num'));
+    const poster = mediaUrl(attr(node.querySelector('img'), 'src'), mirror);
+    return [{ id, url: url.origin + url.pathname, title, type: 'collection', ...(poster ? { poster } : {}), ...(numeric(count) ? { count: Number(count) } : {}) }];
+  });
+  return { items, page, hasMore: hasMore(list.parentNode, page, items.length) };
+}
 function parseEpisodes(html) {
   const root = document(html);
   const seen = new Set();
@@ -440,7 +456,7 @@ function parseContinue(html, mirror) {
     return { id, url, title: clean(link), poster: mediaUrl(attr(link, 'data-cover_url'), mirror), meta: meta || undefined, type, ...(status ? { status } : {}), progress: { id, url, position: null, completed: node.classList.contains('watched-row'), ...(selection ? { translatorId: selection[1], season: Number(selection[2]), episode: Number(selection[3]) } : episode ? { season: Number(episode[1]), episode: Number(episode[2]) } : {}), ...(numeric(saveId) ? { saveId } : {}) } };
   });
 }
-module.exports = { fail, document, pageSummary, siteDocument, contentUrl, personUrl, parseAccount, parseAccountName, parsePage, parseDetails, parsePerson, parseQuickRating, parseTrailer, parseEpisodes, parseWatched, applyWatched, translatorSelection, parseStreams, subtitleText, parseBookmarkLists, parseContinue };
+module.exports = { fail, document, pageSummary, siteDocument, contentUrl, personUrl, parseAccount, parseAccountName, parsePage, parseCollections, parseDetails, parsePerson, parseQuickRating, parseTrailer, parseEpisodes, parseWatched, applyWatched, translatorSelection, parseStreams, subtitleText, parseBookmarkLists, parseContinue };
 
 /*
 MIT License — ndenissov/HDRezka

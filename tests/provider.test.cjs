@@ -235,6 +235,23 @@ test('catalog and search build bounded encoded paths', async () => {
   assert.equal(calls[1].url, '/search/?do=search&subaction=search&q=a+%26+b&page=3');
 });
 
+test('collections list only their own pages on the mirror and open as a catalog', async () => {
+  const card = (href, title, num = '12') => `<div class="b-content__collections_item" data-url="${href}"><img class="cover" src="https://static.example.org/a.jpg"><div class="num">${num}</div><div class="title-layer"><a href="${href}" class="title">${title}</a></div></div>`;
+  const html = fixture('account').replace('<main id="main">', `<main id="main"><div class="b-content__collections_list">${card(mirror + '/collections/834-filmy-netflix/', 'Netflix')}${card('/collections/7-disney/', 'Disney', '?')}${card('https://evil.example/collections/8-x/', 'Evil')}${card('/collections/../logout/', 'Logout')}${card('/collections/9-y/', '')}</div><div class="b-navigation"><a href="${mirror}/collections/page/2/">2</a></div>`);
+  const { provider, calls } = setup([html, fixture('catalog'), fixture('catalog'), fixture('catalog')]);
+  const result = await provider.dispatch('collections', {});
+  assert.deepEqual(result, { page: 1, hasMore: true, items: [
+    { id: '834-filmy-netflix', url: mirror + '/collections/834-filmy-netflix/', title: 'Netflix', type: 'collection', poster: 'https://static.example.org/a.jpg', count: 12 },
+    { id: '7-disney', url: mirror + '/collections/7-disney/', title: 'Disney', type: 'collection', poster: 'https://static.example.org/a.jpg' },
+  ] });
+  await provider.dispatch('catalog', { collection: '834-filmy-netflix', sort: 'popular', page: 2 });
+  assert.deepEqual(calls.map(call => call.url), ['/collections/', '/collections/834-filmy-netflix/page/2/?filter=popular']);
+  for (const params of [{ collection: '../logout' }, { collection: '834' }, { collection: 834 }, { collection: '1-a', category: 'films' }, { collection: '1-a', sort: 'best' }]) {
+    await assert.rejects(provider.dispatch('catalog', params), failCode('INVALID_INPUT'), JSON.stringify(params));
+  }
+  await assert.rejects(provider.dispatch('collections', {}), failCode('UNSUPPORTED_PROTOCOL'));
+});
+
 test('catalog builds genre and sort paths and rejects anything else', async () => {
   const { provider, calls } = setup(Array(5).fill(fixture('catalog')));
   await provider.dispatch('catalog', { category: 'films', genre: 'action', sort: 'new' });

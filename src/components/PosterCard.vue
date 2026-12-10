@@ -13,7 +13,7 @@ defineEmits<{ select: [item: Content] }>();
       <span v-if="'progress' in item && item.progress.position !== null" class="poster-progress"><span :style="{ width: `${Math.min(100, item.progress.position / (item.progress.duration || Infinity) * 100)}%` }" /></span>
     </span>
     <span class="poster-title">{{ item.title }}</span>
-    <span v-if="!('progress' in item)" class="poster-meta">{{ item.meta || t(item.type === 'series' ? 'TV series' : 'Film') }}</span>
+    <span v-if="!('progress' in item)" class="poster-meta">{{ item.type === 'collection' ? item.count === undefined ? '' : t('Titles: {n}', { n: item.count }) : item.meta || t(item.type === 'series' ? 'TV series' : 'Film') }}</span>
     <span v-if="'progress' in item" class="poster-meta accent">{{ item.progress.season ? t('Season {season} · Episode {episode}', { season: item.progress.season, episode: item.progress.episode ?? '' }) : t('Open') }}{{ item.progress.position === null ? '' : ` · ${t('{n} min', { n: Math.floor(item.progress.position / 60) })}` }}</span>
   </button>
 </template>
