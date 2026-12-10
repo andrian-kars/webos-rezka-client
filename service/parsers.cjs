@@ -12,6 +12,14 @@ function document(html) {
   if (/anubis[_-]challenge|id=["']anubis_|cf-chl-|cf-browser-verification|<title>\s*(?:Just a moment|Making sure you.re not a bot)|Checking your browser/i.test(html)) throw fail('CHALLENGE_REQUIRED', 'The server requires an access check. Try again or change the mirror.', true);
   return parse(html);
 }
+// A short description of an unexpected page: its title or first words, plus the path without its query.
+function pageSummary(html, url) {
+  let path = '';
+  try { path = new URL(url).pathname; } catch { /* Keep only the title. */ }
+  const root = parse(html);
+  const text = clean(root.querySelector('title')) || clean(root) || 'no text';
+  return `"${text.slice(0, 120)}" ${path.slice(0, 80)}`.trim();
+}
 function siteDocument(html) {
   const root = document(html);
   if (!root.querySelector('#main, #top-head, .b-content, .b-post__title, .b-videosaves__list, #user-favorites-holder')) throw fail('UNSUPPORTED_PROTOCOL', 'The site\'s layout was not recognised.');
@@ -432,7 +440,7 @@ function parseContinue(html, mirror) {
     return { id, url, title: clean(link), poster: mediaUrl(attr(link, 'data-cover_url'), mirror), meta: meta || undefined, type, ...(status ? { status } : {}), progress: { id, url, position: null, completed: node.classList.contains('watched-row'), ...(selection ? { translatorId: selection[1], season: Number(selection[2]), episode: Number(selection[3]) } : episode ? { season: Number(episode[1]), episode: Number(episode[2]) } : {}), ...(numeric(saveId) ? { saveId } : {}) } };
   });
 }
-module.exports = { fail, document, siteDocument, contentUrl, personUrl, parseAccount, parseAccountName, parsePage, parseDetails, parsePerson, parseQuickRating, parseTrailer, parseEpisodes, parseWatched, applyWatched, translatorSelection, parseStreams, subtitleText, parseBookmarkLists, parseContinue };
+module.exports = { fail, document, pageSummary, siteDocument, contentUrl, personUrl, parseAccount, parseAccountName, parsePage, parseDetails, parsePerson, parseQuickRating, parseTrailer, parseEpisodes, parseWatched, applyWatched, translatorSelection, parseStreams, subtitleText, parseBookmarkLists, parseContinue };
 
 /*
 MIT License — ndenissov/HDRezka

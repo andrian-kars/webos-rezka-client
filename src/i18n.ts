@@ -35,5 +35,7 @@ export const siteText = (text: string) => t(siteTerms.get(text) || text);
 
 export function serviceText(text: string) {
   const http = text.match(/^The server returned HTTP (\d+)\.$/);
+  const page = text.match(/^The site answered the sign-in with an unexpected page: ([\s\S]*)$/);
+  if (page) return t('The site answered the sign-in with an unexpected page: {page}', { page: page[1]! });
   return http ? t('The server returned HTTP {status}.', { status: http[1]! }) : t(text);
 }

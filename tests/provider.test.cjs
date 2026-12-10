@@ -103,6 +103,19 @@ test('login validates server account before reporting success', async () => {
   assert.equal(calls[1].form.login_not_save, '0');
 });
 
+test('login with an unclear reply is decided by the account on the site page', async () => {
+  const form = { username: 'fixture', password: 'fixture' };
+  const works = setup([fixture('catalog'), '<html><title>Home</title></html>', fixture('account')]);
+  assert.equal((await works.provider.dispatch('login', form)).account.id, '91');
+  const guest = setup([fixture('catalog'), '<html><title>Account blocked</title></html>', fixture('catalog')]);
+  await assert.rejects(guest.provider.dispatch('login', form), error => failCode('UNSUPPORTED_PROTOCOL')(error) && error.publicMessage.includes('"Account blocked" /ajax/login/'));
+});
+
+test('login reports the site\'s wrong password reply, which is an object', async () => {
+  const { provider } = setup([fixture('catalog'), { success: false, message: { email: 'Введен неверный email или пароль' } }]);
+  await assert.rejects(provider.dispatch('login', { username: 'fixture', password: 'fixture' }), error => failCode('AUTH_REQUIRED')(error) && error.publicMessage === 'The site rejected the username or password.');
+});
+
 test('details parse translator and episode identity; alternate translator gets its actual episode list', async () => {
   const detail = parseDetails(fixture('details'), contentUrl, mirror);
   assert.equal(detail.id, '42');

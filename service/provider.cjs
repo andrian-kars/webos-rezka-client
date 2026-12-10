@@ -121,7 +121,7 @@ function createProvider({ transport, progressFile, lookup = dnsLookup }) {
   function checkSession(context) {
     if (!isCurrentSession(context)) throw p.fail('SESSION_CHANGED', 'The session changed. Please try again.', true);
   }
-  async function request(path, options, canonicalContext) {
+  async function exchange(path, options, canonicalContext) {
     const context = canonicalContext || sessionContext();
     checkSession(context);
     const response = await transport.request(path, options);
@@ -145,7 +145,17 @@ function createProvider({ transport, progressFile, lookup = dnsLookup }) {
         checkSession(context);
       }
     }
-    return response.body;
+    return response;
+  }
+  const request = async (path, options, canonicalContext) => (await exchange(path, options, canonicalContext)).body;
+  // Sends the same fields as the site's own sign-in form, which also trims the password.
+  async function signIn(username, password) {
+    const response = await exchange('/ajax/login/', { method: 'POST', form: { login_name: username.trim(), login_password: password.trim(), login_not_save: '0', login: 'submit' }, headers: { 'X-Requested-With': 'XMLHttpRequest', Referer: transport.mirror + '/', Accept: 'application/json, text/javascript, */*; q=0.01' } });
+    let data;
+    try { data = JSON.parse(response.body.replace(/^\uFEFF/, '')); } catch { /* Reported below. */ }
+    if (data?.success === true) return;
+    if (data?.success === false) throw p.fail('AUTH_REQUIRED', /парол|password|логин|login|e-?mail/i.test(JSON.stringify(data.message ?? '')) ? 'The site rejected the username or password.' : 'The site rejected the sign-in.');
+    throw p.fail('UNSUPPORTED_PROTOCOL', `The site answered the sign-in with an unexpected page: ${p.pageSummary(response.body, response.url)}`);
   }
   async function json(path, form, referer = transport.mirror + '/') {
     const body = await request(path, { method: 'POST', form, headers: { 'X-Requested-With': 'XMLHttpRequest', Referer: referer } });
@@ -236,9 +246,18 @@ function createProvider({ transport, progressFile, lookup = dnsLookup }) {
         const context = sessionContext();
         await request('/', undefined, context);
         checkSession(context);
-        await json('/ajax/login/', { login_name: params.username.trim(), login_password: params.password, login_not_save: '0', login: 'submit' });
+        let unclear;
+        try { await signIn(params.username, params.password); }
+        catch (error) {
+          if (error.code !== 'UNSUPPORTED_PROTOCOL') throw error;
+          unclear = error;
+        }
         checkSession(context);
-        const verified = await status(context);
+        // The account on the site's own page decides, so an unclear reply may still be a working sign-in.
+        let verified;
+        try { verified = await status(context); }
+        catch (error) { throw unclear && error.code !== 'SESSION_CHANGED' ? unclear : error; }
+        if (unclear && !verified.account) throw unclear;
         checkSession(context);
         if (!verified.account) throw p.fail('AUTH_REQUIRED', 'The server did not confirm the sign-in.');
         await transport.saveSession();

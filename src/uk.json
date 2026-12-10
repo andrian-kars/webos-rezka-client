@@ -297,6 +297,8 @@
   "You need to sign in to your account.": "Потрібен вхід до акаунта.",
   "The server did not report the mirror address.": "Сервер не повідомив адресу дзеркала.",
   "Invalid mirror address.": "Некоректна адреса дзеркала.",
+  "The site answered the sign-in with an unexpected page: {page}": "Сайт відповів на спробу входу неочікуваною сторінкою: {page}",
+  "The site rejected the sign-in.": "Сайт відхилив спробу входу.",
   "A JSON response was expected from the server.": "Очікувалася JSON-відповідь сервера.",
   "The server did not confirm the result of the action.": "Сервер не підтвердив результат дії.",
   "The server rejected the action. Check your sign-in and whether the title is available.": "Сервер відхилив дію. Перевірте вхід і доступність контенту.",
