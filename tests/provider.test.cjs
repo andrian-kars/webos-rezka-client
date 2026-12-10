@@ -95,6 +95,14 @@ test('challenge, malformed JSON and success without authenticated server page ne
   await assert.rejects(provider.dispatch('login', { username: 'fixture', password: 'fixture' }), failCode('AUTH_REQUIRED'));
 });
 
+test('a blank error page is reported as a server error that can be retried', async () => {
+  const { provider, transport } = setup([]);
+  for (const [status, body, expected] of [[500, '', 'HTTP_ERROR'], [503, ' \n', 'HTTP_ERROR'], [200, '', 'UNSUPPORTED_PROTOCOL']]) {
+    transport.request = async () => ({ status, headers: {}, url: mirror + '/', body });
+    await assert.rejects(provider.dispatch('status'), error => failCode(expected)(error) && error.retryable === (expected === 'HTTP_ERROR'), `${status}`);
+  }
+});
+
 test('login validates server account before reporting success', async () => {
   const { provider, calls } = setup([fixture('catalog'), { success: true }, fixture('account')]);
   const status = await provider.dispatch('login', { username: 'fixture', password: 'fixture' });

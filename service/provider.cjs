@@ -127,7 +127,8 @@ function createProvider({ transport, progressFile, progress, lookup = dnsLookup 
     const response = await transport.request(path, options);
     checkSession(context);
     // Validate challenge bodies before status, including HTML interstitials returned with HTTP 200.
-    p.document(response.body);
+    // A blank error page, as the site sends when it is down, is reported by its status.
+    if (response.body.trim() || response.status >= 200 && response.status < 300) p.document(response.body);
     if (response.status === 401) throw p.fail('AUTH_REQUIRED', 'You need to sign in to your account.');
     if (response.status < 200 || response.status >= 300) throw p.fail('HTTP_ERROR', `The server returned HTTP ${response.status}.`, response.status >= 500 || response.status === 429);
     if (canonicalContext) {
