@@ -4,6 +4,8 @@ const path = require('node:path');
 const crypto = require('node:crypto');
 const { fail } = require('./parsers.cjs');
 const MAX_BYTES = 4 * 1024 * 1024;
+// The app sends and stores these records as one message, so it keeps only the latest titles.
+const MAX_APP_ENTRIES = 200;
 const key = (accountId, value) => [accountId, value.id, value.translatorId, value.season || 0, value.episode || 0].join(':');
 const valid = value => value && /^\d+$/.test(value.id) && /^\d{1,16}(?:~[01]~[01]~[01])?$/.test(value.translatorId) && Number.isFinite(value.position) && value.position >= 0 && Number.isFinite(value.duration) && value.duration > 0 && value.position <= value.duration && typeof value.completed === 'boolean' && ((value.season === undefined && value.episode === undefined) || (Number.isInteger(value.season) && value.season > 0 && Number.isInteger(value.episode) && value.episode >= 0));
 function timestamp(value) {
@@ -26,10 +28,27 @@ function latestSeriesPositions(records) {
   }
   return next;
 }
-function createProgressStore(file) {
+// Takes a file path, or { load, save } when the app keeps the data.
+function createProgressStore(target) {
+  const file = typeof target === 'string' ? target : undefined;
   let entries;
   const error = () => fail('PROGRESS_STORAGE', 'Could not read or save watch positions on this device. Check local storage.');
+  function parseRecords(text) {
+    const data = JSON.parse(text);
+    if (data.version !== 1 || !data.entries || typeof data.entries !== 'object' || Array.isArray(data.entries)) throw error();
+    for (const [name, value] of Object.entries(data.entries)) {
+      if (!/^\d{1,16}:\d{1,16}:\d{1,16}(?:~[01]~[01]~[01])?:\d{1,5}:\d{1,5}$/.test(name) || !valid(value) || key(name.split(':')[0], value) !== name) throw error();
+    }
+    return data.entries;
+  }
   function write(next) {
+    if (!file) {
+      // Object order is save order: set() re-adds the record it changes at the end.
+      const kept = Object.fromEntries(Object.entries(next).slice(-MAX_APP_ENTRIES));
+      target.save(JSON.stringify({ version: 1, entries: kept }));
+      entries = kept;
+      return;
+    }
     const temporary = file + '.' + crypto.randomBytes(6).toString('hex') + '.tmp';
     let fd;
     try {
@@ -49,18 +68,18 @@ function createProgressStore(file) {
   }
   function read() {
     if (entries) return entries;
+    if (!file) {
+      try { entries = latestSeriesPositions(parseRecords(target.load())); } catch { entries = {}; }
+      return entries;
+    }
     let fd, records;
     try {
       fd = fs.openSync(file, fs.constants.O_RDONLY | fs.constants.O_NOFOLLOW);
       const stat = fs.fstatSync(fd);
       if (!stat.isFile() || stat.size > MAX_BYTES) throw error();
-      const data = JSON.parse(fs.readFileSync(fd, 'utf8'));
-      if (data.version !== 1 || !data.entries || typeof data.entries !== 'object' || Array.isArray(data.entries)) throw error();
-      for (const [name, value] of Object.entries(data.entries)) {
-        if (!/^\d{1,16}:\d{1,16}:\d{1,16}(?:~[01]~[01]~[01])?:\d{1,5}:\d{1,5}$/.test(name) || !valid(value) || key(name.split(':')[0], value) !== name) throw error();
-      }
+      const parsed = parseRecords(fs.readFileSync(fd, 'utf8'));
       fs.fchmodSync(fd, 0o600);
-      records = data.entries;
+      records = parsed;
     } catch (cause) {
       if (cause.code === 'ENOENT') records = {};
       else throw error();
@@ -90,6 +109,7 @@ function createProgressStore(file) {
           if (name.startsWith(prefix) && previous.season !== undefined) delete next[name];
         }
       }
+      delete next[key(accountId, value)];
       next[key(accountId, value)] = value;
       write(next);
       return { ...value, positionSource: 'local' };

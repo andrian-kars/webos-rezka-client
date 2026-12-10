@@ -24,6 +24,7 @@ async function server(t, handler, host = '127.0.0.1') {
   t.after(() => new Promise(resolve => { for (const socket of sockets) socket.destroy(); s.close(resolve); }));
   return `http://${host}:${s.address().port}`;
 }
+const replace = (t, object, name, value) => { const original = object[name]; object[name] = value; t.after(() => { object[name] = original; }); };
 const transport = (mirror, extra = {}) => new RezkaTransport({ mirror, allowLocalhostForTests: true, ...extra });
 const code = expected => e => e.code === expected && typeof e.retryable === 'boolean' && !/secret/.test(e.message);
 const seed = '0123456789abcdef'.repeat(8);
@@ -290,6 +291,32 @@ test('changing the mirror persists even when no later response sets cookies', t 
   const client = new RezkaTransport({ sessionFile });
   client.setMirror('https://hdrezka.ag');
   assert.equal(new RezkaTransport({ sessionFile }).mirror, 'https://hdrezka.ag');
+});
+
+test('a session kept by the app is reported on change and restored without a file', async t => {
+  let saved;
+  const mirror = await server(t, (req, res) => { res.writeHead(200, { 'Set-Cookie': 'visit=1; Path=/' }); res.end(req.headers.cookie || 'first'); });
+  const options = { mirror, allowLocalhostForTests: true };
+  const first = new RezkaTransport({ ...options, onSessionChange: data => { saved = data; } });
+  assert.equal(saved, undefined);
+  assert.equal((await first.request('/')).body, 'first');
+  const next = new RezkaTransport({ ...options, onSessionChange: () => assert.fail('restoring must not report a change') });
+  assert.equal(next.restoreSession(saved), true);
+  next.onSessionChange = undefined;
+  assert.equal((await next.request('/')).body, 'visit=1');
+  first.clearSession();
+  const signedOut = new RezkaTransport(options);
+  assert.equal(signedOut.restoreSession(saved), true);
+  assert.equal(signedOut.jar.getCookieStringSync(mirror), '');
+});
+
+test('unusable or unsafe sessions from the app are ignored', () => {
+  const client = new RezkaTransport();
+  const jar = client.jar.serializeSync();
+  for (const text of [undefined, '', '{', 'null', '{}', JSON.stringify({ version: 2, mirror: 'https://rezka.ag', jar }), JSON.stringify({ version: 1, mirror: 'https://evil.example', jar }), JSON.stringify({ version: 1, mirror: 'https://rezka.ag/login', jar }), JSON.stringify({ version: 1, mirror: 'https://rezka.ag' })]) {
+    assert.equal(client.restoreSession(text), false, String(text));
+    assert.equal(client.mirror, 'https://hdrezka-home.tv');
+  }
 });
 
 test('legacy jar-only files use the fallback mirror and unsafe persisted mirrors are rejected', t => {

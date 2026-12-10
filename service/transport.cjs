@@ -18,7 +18,7 @@ function failure(code, message, retryable = false) { return Object.assign(new Er
 function unsupported() { return failure('UNSUPPORTED_CHALLENGE', 'Mirror protection changed. Try another approved mirror or update the client.'); }
 
 class RezkaTransport {
-  constructor({ mirror = 'https://hdrezka-home.tv', sessionFile, timeoutMs = 20000, allowedHosts = DEFAULT_HOSTS, allowLocalhostForTests = false } = {}) {
+  constructor({ mirror = 'https://hdrezka-home.tv', sessionFile, onSessionChange, timeoutMs = 20000, allowedHosts = DEFAULT_HOSTS, allowLocalhostForTests = false } = {}) {
     this.allowedHosts = new Set(allowedHosts.map(host => String(host).toLowerCase()));
     this.allowLocalhostForTests = allowLocalhostForTests === true;
     if (!Number.isFinite(timeoutMs) || timeoutMs <= 0 || timeoutMs > 120000) throw failure('INVALID_REQUEST', 'Invalid request timeout.');
@@ -43,6 +43,7 @@ class RezkaTransport {
     }
     // Enable writes only after restoring; the boot fallback must not overwrite saved configuration.
     this.sessionFile = sessionFile;
+    this.onSessionChange = onSessionChange;
   }
 
   _url(value, base = this.mirror) {
@@ -69,12 +70,25 @@ class RezkaTransport {
 
   clearSession() { this.generation++; this.jar.removeAllCookiesSync(); this.saveSession(); }
 
+  // Restores what onSessionChange reported earlier. Unusable data leaves a signed-out session.
+  restoreSession(text) {
+    try {
+      const data = JSON.parse(text);
+      if (data.version !== 1) throw new Error('unknown session');
+      const mirror = this._url(data.mirror), jar = CookieJar.deserializeSync(data.jar);
+      if (mirror.pathname !== '/' || mirror.search) throw new Error('invalid mirror');
+      this.mirror = mirror.origin; this.jar = jar; this.generation++;
+      return true;
+    } catch (_) { return false; }
+  }
+
   saveSession() {
-    if (!this.sessionFile) return;
+    if (!this.sessionFile && !this.onSessionChange) return;
+    const data = JSON.stringify({ version: 1, mirror: this.mirror, jar: this.jar.serializeSync() });
+    if (this.onSessionChange) { this.onSessionChange(data); return; }
     const temporary = this.sessionFile + '.' + crypto.randomBytes(8).toString('hex') + '.tmp';
     let fd;
     try {
-      const data = JSON.stringify({ version: 1, mirror: this.mirror, jar: this.jar.serializeSync() });
       if (Buffer.byteLength(data) > MAX_SESSION) throw new Error('session too large');
       fs.mkdirSync(path.dirname(this.sessionFile), { recursive: true, mode: 0o700 });
       fd = fs.openSync(temporary, 'wx', 0o600);

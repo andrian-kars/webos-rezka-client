@@ -1,9 +1,10 @@
 import { serviceText, t } from './i18n'
+import { applyStore, storeRequest, type StoreReply } from './service-store'
 import type { Methods } from './types'
 
 interface Bridge { onservicecallback: (response: string) => void; call(uri: string, payload: string): void; cancel(): void }
 declare global { interface Window { PalmServiceBridge?: new () => Bridge } }
-type Reply = { returnValue: boolean; result?: unknown; errorCode?: string; errorText?: string; retryable?: boolean }
+type Reply = { returnValue: boolean; result?: unknown; errorCode?: string; errorText?: string; retryable?: boolean; store?: StoreReply }
 export class ApiError extends Error {
   constructor(public code: string, message: string, public retryable = false) { super(message); this.name = 'ApiError' }
 }
@@ -18,11 +19,10 @@ export const api = {
     const authRequired = this.onAuthRequired
     const signal = writes.has(method) ? undefined : options.signal
     if (signal?.aborted) throw new ApiError('ABORTED', t('Request cancelled.'))
-    const payload = JSON.stringify({ method, params })
     let reply: Reply
     if (device) {
       if (!window.PalmServiceBridge) throw new ApiError('SERVICE_UNAVAILABLE', t('The webOS network service is unavailable. Reinstall the complete IPK.'))
-      reply = await new Promise<Reply>((resolve, reject) => {
+      const send = (withStore: boolean) => new Promise<Reply>((resolve, reject) => {
         const bridge = new window.PalmServiceBridge!()
         let done = false
         const finish = (error?: Error, result?: Reply) => {
@@ -39,16 +39,20 @@ export const api = {
         bridge.onservicecallback = (raw) => {
           try { finish(undefined, JSON.parse(raw)) } catch { finish(new ApiError('INVALID_RESPONSE', t('The network service sent an invalid response.'))) }
         }
-        try { bridge.call('luna://io.github.tmichaelan.app.rezkaclient.service/rpc', payload) }
+        try { bridge.call('luna://io.github.tmichaelan.app.rezkaclient.service/rpc', JSON.stringify({ method, params, store: storeRequest(withStore) })) }
         catch { finish(new ApiError('SERVICE_UNAVAILABLE', t('Could not start the network service.'), true)) }
       })
+      reply = await send(false)
+      // A restarted service first needs the sign-in and positions that the app keeps for it.
+      if (reply.errorCode === 'STORE_REQUIRED' && !signal?.aborted) reply = await send(true)
+      applyStore(reply.store)
     } else {
       const controller = new AbortController()
       const abort = () => controller.abort()
       signal?.addEventListener('abort', abort, { once: true })
       const timer = setTimeout(abort, 60000)
       try {
-        const response = await fetch('/api/rpc', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: payload, signal: controller.signal })
+        const response = await fetch('/api/rpc', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ method, params }), signal: controller.signal })
         if (!response.ok) throw new ApiError('NETWORK_ERROR', t('The local service is unavailable.'), true)
         reply = await response.json()
       } catch (error) {

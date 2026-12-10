@@ -93,14 +93,14 @@ async function fetchSubtitle(address, lookup) {
     url = next;
   }
 }
-function createProvider({ transport, progressFile, lookup = dnsLookup }) {
+function createProvider({ transport, progressFile, progress, lookup = dnsLookup }) {
   let mutation = Promise.resolve();
   const subtitleURLs = new Set();
   let sessionEpoch = 0;
   let verifiedAccount = null;
   let verifiedContext = null;
   let confirmedEpisode = null;
-  const localProgress = progressFile ? createProgressStore(progressFile) : null;
+  const localProgress = progress || (progressFile ? createProgressStore(progressFile) : null);
   let quickRatingActive = 0;
   const quickRatingQueue = [];
   function withQuickRatingSlot(work) {
