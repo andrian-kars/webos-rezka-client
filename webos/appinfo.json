@@ -1,7 +1,7 @@
 {
-  "id": "io.github.tmichaelan.app.rezkaclient",
-  "version": "0.1.16",
-  "vendor": "Rezka Client contributors",
+  "id": "io.github.andriankars.rezkaclient",
+  "version": "0.2.0",
+  "vendor": "andrian-kars",
   "type": "web",
   "main": "index.html",
   "title": "Rezka Client",

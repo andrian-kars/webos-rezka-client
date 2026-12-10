@@ -1,8 +1,8 @@
 {
-  "id": "io.github.tmichaelan.app.rezkaclient.service",
+  "id": "io.github.andriankars.rezkaclient.service",
   "description": "Rezka Client private network session",
   "services": [{
-    "name": "io.github.tmichaelan.app.rezkaclient.service",
+    "name": "io.github.andriankars.rezkaclient.service",
     "description": "Rezka Client service",
     "commands": [{ "name": "rpc", "description": "App-private RPC endpoint", "public": false }]
   }]

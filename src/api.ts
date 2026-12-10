@@ -39,7 +39,7 @@ export const api = {
         bridge.onservicecallback = (raw) => {
           try { finish(undefined, JSON.parse(raw)) } catch { finish(new ApiError('INVALID_RESPONSE', t('The network service sent an invalid response.'))) }
         }
-        try { bridge.call('luna://io.github.tmichaelan.app.rezkaclient.service/rpc', JSON.stringify({ method, params, store: storeRequest(withStore) })) }
+        try { bridge.call('luna://io.github.andriankars.rezkaclient.service/rpc', JSON.stringify({ method, params, store: storeRequest(withStore) })) }
         catch { finish(new ApiError('SERVICE_UNAVAILABLE', t('Could not start the network service.'), true)) }
       })
       reply = await send(false)

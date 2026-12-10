@@ -27,6 +27,6 @@ test('webOS loads separate launcher icons and the branded splash', () => {
   assert.equal(info.largeIcon, 'large-icon.png')
   assert.equal(info.splashBackground, 'splash-background.png')
   assert.equal(info.iconColor, '#101116')
-  assert.equal(info.id, 'io.github.tmichaelan.app.rezkaclient')
+  assert.equal(info.id, 'io.github.andriankars.rezkaclient')
   assert.equal(info.inspectable, false)
 })

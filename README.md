@@ -2,65 +2,61 @@
   <img src="webos/large-icon.png" width="130" height="130" alt="Rezka Client">
 </p>
 
-<h1 align="center">Rezka Client для webOS TV</h1>
+<h1 align="center">Rezka Client for webOS TV</h1>
 
 <p align="center">
-  Неофициальный самостоятельный клиент HDRezka для телевизоров LG с webOS.
-  После установки компьютер или домашний сервер не нужны.
+  An unofficial HDRezka app for LG TVs. It runs on the TV alone: no computer or home server is needed.
 </p>
 
 <p align="center">
-  <a href="https://github.com/TMichaelan/webos-rezka-client/releases/latest">Скачать IPK</a>
+  <a href="https://github.com/andrian-kars/webos-rezka-client/releases/latest">Download the IPK</a>
+  ·
+  <a href="docs/ROADMAP.md">Roadmap</a>
   ·
   <a href="LICENSE">MIT License</a>
 </p>
 
-> Проект не связан с HDRezka или LG Electronics. Он не содержит и не распространяет фильмы, сериалы, постеры, субтитры или аккаунты. Пользователь самостоятельно отвечает за законность доступа к контенту в своей стране.
+> This project is not affiliated with HDRezka or LG Electronics. It contains and distributes no films, series, posters, subtitles or accounts. You are responsible for checking that your use is legal where you live.
 
-## Возможности
+## Features
 
-- Каталог, поиск и карточки фильмов и сериалов.
-- Трейлеры, рейтинги, все части франшизы и график выхода серий.
-- Актёры и режиссёры с отдельной фильмографией по ролям.
-- Выбор озвучки, сезона и серии до запуска плеера.
-- Качество до 4K, 2K и 1080p Ultra, когда источник и телевизор его поддерживают.
-- Субтитры, смена формата изображения, перемотка с ускорением и переход между сериями.
-- Управление стрелками, OK, Back и Magic Remote.
-- Гостевой режим без обязательного входа.
-- После входа: закладки, просмотренные серии, «Продолжить просмотр» и Premium-варианты источника.
-- Точная позиция хранится локально на телевизоре. Текущий фильм/сериал и серия синхронизируются через аккаунт HDRezka.
-- Приложение и сетевой JS-сервис устанавливаются одним IPK.
+- Catalog, search, and film and series pages with trailers, ratings, franchises and release schedules.
+- Cast and directors, each with their filmography.
+- Voiceover, season and episode selection before playback starts.
+- Quality up to 4K where the site and your account provide it. The site's files are SDR.
+- Subtitles, screen formats, accelerating seek and automatic next episode.
+- Control with arrows, OK and Back, or the Magic Remote pointer.
+- Interface in Ukrainian and English. Titles and descriptions come from the site, in Russian.
+- Works as a guest. Signing in adds bookmarks, watched episodes, Continue watching and Premium qualities.
 
-## Скриншоты
+## Screenshots
 
-| Главная | Поиск |
+| Home | Search |
 | --- | --- |
-| ![Главная](screenshots/home.png) | ![Поиск](screenshots/search.png) |
+| ![Home](screenshots/home.png) | ![Search](screenshots/search.png) |
 
-| Карточка сериала | Плеер |
+| Series page | Player |
 | --- | --- |
-| ![Карточка сериала](screenshots/details.png) | ![Плеер](screenshots/player.png) |
+| ![Series page](screenshots/details.png) | ![Player](screenshots/player.png) |
 
-Скриншоты сделаны на локальных тестовых данных. Реальные аккаунты и контент не использовались.
+The screenshots show local demo data, from before the interface was translated.
 
-## Установка
+## Install
 
-1. Включите Developer Mode на телевизоре и подключите его через webOS Dev Manager или webOS CLI.
-2. Скачайте последний файл `.ipk` на странице [Releases](https://github.com/TMichaelan/webos-rezka-client/releases).
-3. Установите IPK через webOS Dev Manager.
-
-Через CLI:
+1. Turn on Developer Mode on the TV and connect to it with [webOS Dev Manager](https://github.com/webosbrew/dev-manager-desktop) or the webOS CLI.
+2. Download the `.ipk` from [Releases](https://github.com/andrian-kars/webos-rezka-client/releases), or build it as described below.
+3. Install it with webOS Dev Manager, or from the command line:
 
 ```sh
-ares-install --device <DEVICE_NAME> io.github.tmichaelan.app.rezkaclient_0.1.16_all.ipk
-ares-launch --device <DEVICE_NAME> io.github.tmichaelan.app.rezkaclient
+ares-install --device <DEVICE_NAME> io.github.andriankars.rezkaclient_<VERSION>_all.ipk
+ares-launch --device <DEVICE_NAME> io.github.andriankars.rezkaclient
 ```
 
-Вход в аккаунт необязателен и находится в разделе «Профиль».
+Versions before 0.2.0 used another app ID, so the TV treats this as a new app: remove the old one and sign in again.
 
-## Локальная разработка
+## Development
 
-Требуются Node.js 20.19+ и npm. Runtime JS-сервиса на телевизоре совместим с Node.js 16.
+You need Node.js 20.19 or newer. The TV runs the service on an older Node.js, so code in `service/` must stay compatible with Node.js 16.
 
 ```sh
 npm ci
@@ -68,49 +64,29 @@ npm ci --ignore-scripts --omit=dev --prefix service
 npm run dev -- --fixture
 ```
 
-Откройте `http://127.0.0.1:5173`. Fixture-режим использует только синтетические данные:
+Open `http://127.0.0.1:5173`. Fixture mode uses demo data only (login `demo@example.test`, password `demo-only`) and needs `ffmpeg` once, to create a test video.
 
-- логин: `demo@example.test`
-- пароль: `demo-only`
+| Command | What it does |
+| --- | --- |
+| `npm test` | Unit tests |
+| `npm run test:e2e` | Browser tests against the fixture service |
+| `npm run build` | Type check and build |
+| `npm run package:ipk` | Build the IPK into `artifacts/` |
 
-Сборка IPK:
+## Privacy and security
 
-```sh
-npm run package:ipk
-```
+- The password is held in memory only while signing in.
+- Session cookies and watch positions stay on the TV, in the app's own storage, or in `.state/` during development.
+- There is no telemetry, analytics or server of ours.
+- The app contacts the chosen HDRezka mirror over HTTPS and the media and subtitle hosts it names. YouTube is loaded only when you open a trailer.
+- Redirects, TLS, response sizes and subtitle addresses are checked, and private addresses are blocked.
 
-Скрипт использует зафиксированную версию `@webos-tools/cli@3.2.6`, собирает приложение из разрешённого списка файлов и сохраняет результат в `artifacts/`.
+## Limits
 
-## Проверка
+- The site has no public API, so changes to its pages or bot protection can break the app until it is updated.
+- Watch positions in seconds stay on one TV. Other devices only see what HDRezka itself stores: the current title and episode.
+- The app is installed through Developer Mode and is not in the LG Content Store.
 
-```sh
-npm test
-npm run test:e2e
-npm run build
-npm audit
-npm audit --prefix service
-```
+## Credits and license
 
-E2E запускаются на локальном fixture-сервисе и не обращаются к реальному аккаунту.
-
-## Приватность и безопасность
-
-- Пароль существует только в памяти во время входа и сразу очищается.
-- Сессионные cookies и позиции просмотра сохраняются только на телевизоре или в локальной `.state/` при разработке.
-- Файлы сессии создаются с правами `0600`.
-- Телеметрии, аналитики и собственного удалённого сервера нет.
-- Runtime обращается к выбранному HTTPS-зеркалу HDRezka и к выданным им медиа/субтитрам. YouTube загружается только после явного открытия трейлера.
-- Redirect, TLS, размер ответа и адреса субтитров проверяются; private/reserved IP блокируются.
-- Совместимые Anubis 1.x `fast`-проверки определяются по возможностям протокола; неизвестные алгоритмы отклоняются.
-- `.state/`, `.env*`, ключи, сертификаты, сборки и IPK исключены из Git.
-
-## Ограничения
-
-- Сайт не предоставляет стабильный публичный API: изменение разметки, anti-bot-защиты или протокола может потребовать обновления клиента.
-- Доступные разрешения, HDR, кодеки и звук зависят от конкретного источника и модели телевизора.
-- Секунды просмотра не переносятся между телевизором и другими приложениями; между устройствами синхронизируется только состояние, которое хранит сам HDRezka.
-- Приложение предназначено для sideload через Developer Mode и не публикуется в LG Content Store.
-
-## Лицензия
-
-Код распространяется по лицензии [MIT](LICENSE). Уведомления о сторонних компонентах находятся в [THIRD_PARTY_NOTICES.txt](THIRD_PARTY_NOTICES.txt) и `webos/licenses/`.
+Maintained by [andrian-kars](https://github.com/andrian-kars) and based on [webos-rezka-client](https://github.com/TMichaelan/webos-rezka-client) by TMichaelan. Released under the [MIT License](LICENSE); third-party notices are in [THIRD_PARTY_NOTICES.txt](THIRD_PARTY_NOTICES.txt) and `webos/licenses/`.

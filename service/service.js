@@ -6,7 +6,7 @@ const { createDispatcher } = require('./dispatch.cjs');
 const { createProgressStore } = require('./progress.cjs');
 const { createAppStore } = require('./app-store.cjs');
 
-const service = new Service('io.github.tmichaelan.app.rezkaclient.service');
+const service = new Service('io.github.andriankars.rezkaclient.service');
 const store = createAppStore(['session', 'progress']);
 const transport = new RezkaTransport({ mirror: 'https://hdrezka-home.tv', onSessionChange: data => store.set('session', data) });
 const progress = createProgressStore({ load: () => store.get('progress'), save: data => store.set('progress', data) });
