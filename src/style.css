@@ -30,6 +30,13 @@ button{position:relative;transition:none;touch-action:manipulation}
 .tv-select-options>[aria-selected=true]{background:#2d3b27;border-color:#758e60;color:var(--accent)}
 .filter-row>.tv-select{min-width:18rem}
 
+.tv-settings-backdrop{background:none;justify-content:flex-end}
+.tv-settings-backdrop .tv-select-dialog{max-width:30rem;background:#1d222df2}
+.tv-setting-value{display:flex;align-items:center;gap:.8rem}
+.tv-setting-value strong{min-width:6.5rem;text-align:center;font-weight:500;color:var(--accent)}
+.tv-setting-value [data-step]{padding:0 .5rem;font-size:1.3em;line-height:1}
+.tv-setting-value .unavailable{opacity:.25}
+
 .dialog>.tv-select{margin:1.3rem 0}
 .player-settings .tv-select-label{font-size:.74rem}
 .player-settings .tv-select-trigger{font-size:.8rem;min-height:2.5rem}

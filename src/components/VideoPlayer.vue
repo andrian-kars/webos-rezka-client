@@ -2,10 +2,12 @@
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import { api } from '../api';
 import TvSelect from './TvSelect.vue';
+import TvSettings from './TvSettings.vue';
 import AppIcon from './AppIcon.vue';
 import { nextEpisode, previousEpisode, seekPosition, selectVariant, qualityPreference, qualityOrder, findVariant, videoRectangle, createSeekState } from '../player.mjs';
 import { focusFirst } from '../navigation';
 import { t } from '../i18n';
+import { seekSteps, subtitlePositions, subtitleSizes } from '../preferences';
 import type { Details, Episode, Methods, PlaybackSource, Preferences, Progress, SaveProgress, StreamVariant } from '../types';
 const props = defineProps<{ details: Details; preparedSource?: PlaybackSource; translatorId: string; episode?: Episode; preferences: Preferences; syncStatus: string; syncError: string; episodeSyncError: string; episodeRetryBlocked: boolean; pendingPositions: SaveProgress[]; progressSupported: boolean; watchedSupported: boolean; watchedBusy: boolean; watchedError: string; watchedNote: string }>();
 const emit = defineEmits<{ close: []; save: [value: SaveProgress]; preferences: [value: Preferences]; selection: [value: { details: Details; translatorId: string; episode?: Episode }]; retrySave: []; retryEpisodeSync: []; watched: [value: Methods['setEpisodeWatched']['params']]; retryWatched: [] }>();
@@ -16,6 +18,8 @@ const timeline = ref<HTMLInputElement>();
 const actions = ref<HTMLElement>();
 const qualityControl = ref<InstanceType<typeof TvSelect>>();
 const subtitleControl = ref<InstanceType<typeof TvSelect>>();
+const settingsControl = ref<InstanceType<typeof TvSettings>>();
+const subtitleBox = ref<HTMLElement>();
 const errorRetry = ref<HTMLButtonElement>();
 const seekState = createSeekState();
 let metadataApplied = false;
@@ -44,6 +48,28 @@ const qualitySelection = computed(() => variant.value ? qualityPreference(varian
 const subtitleOptions = computed(() => [{ value: '', label: t('Off') }, ...(source.value?.subtitles || []).map(item => ({ value: item.id, label: item.label }))]);
 const selectedSubtitle = computed(() => source.value?.subtitles.find(item => item.id === props.preferences.subtitleId));
 const subtitleSelection = computed(() => selectedSubtitle.value?.id || '');
+// Not saved: every film starts at normal speed.
+const speed = ref(1);
+const settingsOpen = ref(false);
+const settingsRows = computed(() => {
+  const sizes = { small: t('Small'), normal: t('Normal'), large: t('Large'), largest: t('Largest') };
+  const positions = { low: t('Low'), middle: t('Middle'), high: t('High') };
+  return [
+    { id: 'speed', label: t('Speed'), value: speed.value, options: [.5, .75, 1, 1.25, 1.5, 1.75, 2].map(value => ({ value, label: `${value}×` })) },
+    { id: 'seekStep', label: t('Seek step'), value: props.preferences.seekStep, options: seekSteps.map(value => ({ value, label: t('{n} sec', { n: value }) })) },
+    { id: 'subtitleSize', label: t('Subtitle size'), value: props.preferences.subtitleSize, options: subtitleSizes.map(value => ({ value, label: sizes[value] })) },
+    { id: 'subtitlePosition', label: t('Subtitle position'), value: props.preferences.subtitlePosition, options: subtitlePositions.map(value => ({ value, label: positions[value] })) },
+    ...(currentDetails.value.type === 'series' ? [{ id: 'autoNext', label: t('Play the next episode'), value: props.preferences.autoNext, options: [{ value: false, label: t('Off') }, { value: true, label: t('On') }] }] : []),
+  ];
+});
+function changeSetting(id: string, value: string | number | boolean) {
+  if (id === 'speed') { speed.value = Number(value); applySpeed(); }
+  else emit('preferences', { ...props.preferences, [id]: value });
+}
+function applySpeed() {
+  if (!video.value) return;
+  try { video.value.defaultPlaybackRate = video.value.playbackRate = speed.value; } catch { speed.value = 1; }
+}
 const loading = ref(true);
 const error = ref('');
 const errorKind = ref('');
@@ -216,6 +242,7 @@ async function loaded() {
   metadataApplied = true;
   const version = mediaVersion;
   ready.value = true; error.value = '';
+  applySpeed();
   seekState.reset(media.currentTime || 0);
   if (pendingPosition > 0) applyNativeSeek(seekState.request(Math.min(pendingPosition, Math.max(0, duration.value - .1))));
   else position.value = seekState.position();
@@ -265,7 +292,18 @@ async function changeQuality(value: string) {
 function applySubtitles() {
   const tracks = video.value?.querySelectorAll<HTMLTrackElement>('track[data-subtitle-id]');
   if (!tracks) return;
-  for (let index = 0; index < tracks.length; index++) tracks[index]!.track.mode = tracks[index]!.dataset.subtitleId === activeSubtitleId.value ? 'showing' : 'disabled';
+  for (let index = 0; index < tracks.length; index++) tracks[index]!.track.mode = tracks[index]!.dataset.subtitleId === activeSubtitleId.value ? 'hidden' : 'disabled';
+  renderSubtitles();
+}
+// Drawn here and not by the video element, which cuts them off when the picture fills the screen.
+function renderSubtitles() {
+  const cues: VTTCue[] = [];
+  for (const track of Array.from(video.value?.textTracks || [])) if (track.mode === 'hidden') cues.push(...Array.from(track.activeCues || []) as VTTCue[]);
+  subtitleBox.value?.replaceChildren(...cues.map(cue => {
+    const line = document.createElement('p'), text = document.createElement('span');
+    text.append(cue.getCueAsHTML()); line.append(text);
+    return line;
+  }));
 }
 function resetSubtitle(dropTracks = false) {
   subtitleController?.abort();
@@ -328,7 +366,7 @@ function seek(direction: number, heldMs = 0) {
   if (!video.value || !ready.value) return;
   cancelCountdown();
   const before = seekState.position();
-  const target = seekPosition(before, duration.value, direction, heldMs);
+  const target = seekPosition(before, duration.value, direction, heldMs, props.preferences.seekStep);
   if (target !== before) applyNativeSeek(seekState.request(target));
   const amount = Math.round(position.value - before);
   if (amount) showFeedback('seek', amount);
@@ -361,13 +399,13 @@ function disarmBack() {
 }
 function close() {
   disarmBack();
-  const popup = [qualityControl.value, subtitleControl.value].find(control => control?.isOpen());
+  const popup = [qualityControl.value, subtitleControl.value, settingsControl.value].find(control => control?.isOpen());
   if (popup) { void popup.close(); return; }
   if (countdown.value !== null) { cancelCountdown(); return; }
   leaving = true; save(video.value?.ended || false); video.value?.pause(); emit('close');
 }
 function requestBack() {
-  const popup = [qualityControl.value, subtitleControl.value].find(control => control?.isOpen());
+  const popup = [qualityControl.value, subtitleControl.value, settingsControl.value].find(control => control?.isOpen());
   if (popup) { disarmBack(); void popup.close(); return; }
   if (countdown.value !== null) { disarmBack(); cancelCountdown(); return; }
   if (resume.value || progressError.value || error.value) { close(); return; }
@@ -470,7 +508,7 @@ onBeforeUnmount(() => {
   <section class="player" data-focus-scope :aria-label="t('Video player')" @pointermove="reveal" @pointerdown="disarmBack">
     <div ref="stage" class="player-stage" tabindex="0" role="button" :aria-label="t(paused ? 'Play video' : 'Pause video')" aria-keyshortcuts="Enter Space ArrowLeft ArrowRight" @click="toggle">
       <video ref="video" :src="variant?.url" :style="videoStyle" @resize="layoutVideo" playsinline preload="metadata" @loadedmetadata="loaded" @loadeddata="frameLoaded" @canplay="frameLoaded" @timeupdate="timeUpdated()" @seeked="timeUpdated(true)" @durationchange="durationChanged" @play="paused = false; reveal()" @pause="onPause" @ended="ended" @error="mediaError" @waiting="loading = true" @playing="frameLoaded">
-        <track v-for="track in subtitleTracks" :key="track.blobUrl" kind="subtitles" :src="track.blobUrl" :srclang="track.language" :label="track.label" :data-subtitle-id="track.id" :default="track.id === activeSubtitleId" @load="applySubtitles" @error="subtitleTrackFailed(track)" />
+        <track v-for="track in subtitleTracks" :key="track.blobUrl" kind="subtitles" :src="track.blobUrl" :srclang="track.language" :label="track.label" :data-subtitle-id="track.id" @load="applySubtitles" @cuechange="renderSubtitles" @error="subtitleTrackFailed(track)" />
       </video>
     </div>
     <Transition name="player-feedback"><div v-if="feedback" class="player-feedback" :class="{ backward: feedback.action === 'seek' && (feedback.amount || 0) < 0, forward: feedback.action === 'seek' && (feedback.amount || 0) > 0 }" data-action-feedback :data-action="feedback.action" role="status">
@@ -489,7 +527,7 @@ onBeforeUnmount(() => {
     <div v-else-if="progressError" class="modal-backdrop" data-progress-error data-focus-scope>
       <section class="dialog" role="dialog" aria-modal="true" aria-labelledby="progress-heading"><h2 id="progress-heading">{{ t('Watch position unavailable') }}</h2><p role="alert">{{ progressError }}</p><div class="actions"><button class="primary" @click="selectPlayback()">{{ t('Retry') }}</button><button @click="loadStreams(0)">{{ t('Start over') }}</button><button @click="close">{{ t('Close player') }}</button></div></section>
     </div>
-    <div v-if="!resume && !progressError" class="player-overlay" :class="{ 'controls-hidden': !showControls }" :inert="!showControls || undefined">
+    <div v-if="!resume && !progressError" class="player-overlay" :class="{ 'controls-hidden': !showControls || settingsOpen }" :inert="!showControls || undefined">
       <header class="player-heading"><div><h2>{{ currentDetails.title }}</h2><p v-if="currentDetails.type === 'series'" class="player-episode">{{ t('Season {season} · Episode {episode}', { season: episode?.season ?? '', episode: episode?.episode ?? '' }) }}</p></div></header>
       <div v-if="error" class="player-error" role="alert"><h3>{{ errorKind }}</h3><p>{{ error }}</p><button ref="errorRetry" @click="loadStreams(position, selectionVersion, true)">{{ t('Load again') }}</button></div>
       <div v-if="countdown !== null" class="next-countdown" :data-seconds="countdown" role="status" :aria-label="t('Next episode in {n} seconds', { n: countdown })">
@@ -506,9 +544,10 @@ onBeforeUnmount(() => {
             <button v-if="next && countdown === null" class="player-icon-button" :aria-label="t('Next episode')" :data-player-tooltip="t('Next episode')" @click="selectPlayback(translator, next)"><AppIcon name="next" /></button>
           </div>
           <div class="actions playback-actions">
-            <TvSelect ref="qualityControl" class="player-control-select player-quality" :label="t('Quality')" :model-value="qualitySelection" :disabled="loading || !source" :data-player-tooltip="t('Quality')" :options="qualityOptions.map(quality => ({ value: quality, label: quality }))" @change="changeQuality(String($event))"><template #trigger><AppIcon name="settings" /></template></TvSelect>
+            <TvSelect ref="qualityControl" class="player-control-select player-quality" :label="t('Quality')" :model-value="qualitySelection" :disabled="loading || !source" :data-player-tooltip="t('Quality')" :options="qualityOptions.map(quality => ({ value: quality, label: quality }))" @change="changeQuality(String($event))"><template #trigger><AppIcon name="quality" /></template></TvSelect>
             <TvSelect ref="subtitleControl" class="player-control-select player-subtitles" :label="t('Subtitles')" :model-value="subtitleSelection" :disabled="loading || !source || !source.subtitles.length" :data-player-tooltip="subtitleError || (!source?.subtitles.length ? t('Subtitles unavailable') : selectedSubtitle ? t('Subtitles: {label}', { label: selectedSubtitle.label }) : t('Subtitles off'))" :options="subtitleOptions" @change="changeSubtitles(String($event))"><template #trigger><AppIcon name="subtitles" /></template></TvSelect>
             <button class="player-icon-button" :aria-label="t('Screen format')" :aria-disabled="!formatAvailable" :aria-pressed="fit === 'cover'" :data-player-tooltip="t(formatAvailable ? (fit === 'contain' ? 'Original format' : 'Fill the screen') : 'Format unavailable')" @click="formatAvailable && (fit = fit === 'contain' ? 'cover' : 'contain'); reveal()"><AppIcon name="aspect" /></button>
+            <TvSettings ref="settingsControl" class="player-control-select" :data-player-tooltip="t('Player settings')" :label="t('Player settings')" :rows="settingsRows" @change="changeSetting" @toggle="settingsOpen = $event; reveal()" />
             <button v-if="syncStatus === 'failed'" class="player-icon-button" :aria-label="t('Save progress again')" :data-player-tooltip="t('Save progress again')" @click="$emit('retrySave')"><AppIcon name="refresh" /></button>
             <button v-if="episodeSyncError" class="player-icon-button" :aria-label="t('Sync the episode again')" :data-player-tooltip="t('Sync the episode again')" :disabled="episodeRetryBlocked" @click="$emit('retryEpisodeSync')"><AppIcon name="refresh" /></button>
             <button v-if="watchedError" class="player-icon-button" :aria-label="t('Retry watched marks')" :data-player-tooltip="t('Retry watched marks')" :disabled="watchedBusy" @click="$emit('retryWatched')"><AppIcon name="refresh" /></button>
@@ -516,6 +555,7 @@ onBeforeUnmount(() => {
         </div>
       </footer>
     </div>
+    <div ref="subtitleBox" class="player-subtitle-text" :class="{ raised: showControls && !settingsOpen }" :data-size="preferences.subtitleSize" :data-position="preferences.subtitlePosition" aria-hidden="true" />
   </section>
 </template>
 <style scoped>
@@ -524,6 +564,15 @@ onBeforeUnmount(() => {
 .player button:active{opacity:.82}
 .player-stage{overflow:hidden;background:#000}
 .player-stage video{position:absolute;max-width:none;max-height:none;object-fit:contain}
+.player-subtitle-text{position:absolute;z-index:1;left:8%;right:8%;bottom:6vh;color:#fff;font-size:2.6vw;line-height:1.3;text-align:center;white-space:pre-line;pointer-events:none;text-shadow:0 0 4px #000,0 2px 4px #000}
+.player-subtitle-text :deep(p){margin:0}
+.player-subtitle-text :deep(p>span){padding:.05em .3em;background:rgba(0,0,0,.5);-webkit-box-decoration-break:clone;box-decoration-break:clone}
+.player-subtitle-text[data-size=small]{font-size:2vw}
+.player-subtitle-text[data-size=large]{font-size:3.3vw}
+.player-subtitle-text[data-size=largest]{font-size:4.1vw}
+.player-subtitle-text[data-position=middle]{bottom:13vh}
+.player-subtitle-text[data-position=high]{bottom:22vh}
+.player-subtitle-text.raised{bottom:max(22vh,250px)}
 .player-overlay{z-index:1;background:linear-gradient(180deg,rgba(8,10,13,.78),rgba(8,10,13,.74) 150px,transparent 36%,transparent 52%,rgba(8,10,13,.72) 80%,rgba(8,10,13,.9));transition:opacity 160ms ease-out}
 .player-heading{padding:var(--player-edge);gap:24px;align-items:flex-start}
 .player-heading h2{font-size:clamp(22px,1.67vw,32px);line-height:1.2;font-weight:550;max-width:75vw;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;letter-spacing:0}
@@ -578,7 +627,7 @@ onBeforeUnmount(() => {
 @media(prefers-reduced-motion:reduce){.player-overlay,.player-feedback-enter-active,.player-feedback-leave-active{transition:none}.player-feedback-enter-from,.player-feedback-leave-to{transform:translate(-50%,-50%)}}
 .player-control-select{position:relative}
 .player-control-select :deep(.tv-select-label){display:none}
-.player-control-select :deep(.tv-select-trigger){width:56px;min-width:56px;height:56px;min-height:56px;padding:10px;justify-content:center;border-color:transparent;background:transparent}
+.player-control-select :deep(.tv-select-trigger),.player-control-select :deep(.tv-settings-trigger){display:inline-flex;align-items:center;width:56px;min-width:56px;height:56px;min-height:56px;padding:10px;justify-content:center;border-color:transparent;background:transparent}
 .player-control-select :deep(.app-icon){width:32px;height:32px}
 .player [data-player-tooltip]{position:relative}
 .player [data-player-tooltip]::after{content:attr(data-player-tooltip);position:absolute;left:0;bottom:calc(100% + 10px);white-space:nowrap;max-width:320px;padding:9px 12px;border-radius:6px;background:#171b20;color:#f3f4f2;font-size:17px;font-weight:400;opacity:0;visibility:hidden;pointer-events:none;z-index:6;transition:opacity 100ms ease,visibility 0s linear 100ms}

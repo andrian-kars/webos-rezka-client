@@ -48,9 +48,9 @@ function videoRectangle(sourceWidth, sourceHeight, viewWidth, viewHeight, fit = 
   const width = sourceWidth * scale, height = sourceHeight * scale;
   return { left: (viewWidth - width) / 2, top: (viewHeight - height) / 2, width, height };
 }
-function seekPosition(position, duration, direction, heldMs = 0) {
+function seekPosition(position, duration, direction, heldMs = 0, seekStep = 10) {
   if (!Number.isFinite(duration) || duration <= 0) return position;
-  const step = heldMs >= 6000 ? 120 : heldMs >= 3000 ? 60 : heldMs >= 1000 ? 30 : 10;
+  const step = seekStep * (heldMs >= 6000 ? 12 : heldMs >= 3000 ? 6 : heldMs >= 1000 ? 3 : 1);
   return Math.min(duration, Math.max(0, position + direction * step));
 }
 function createSeekState(start = 0) {

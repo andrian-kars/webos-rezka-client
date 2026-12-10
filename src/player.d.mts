@@ -8,7 +8,7 @@ declare const player: {
   findVariant(variants: StreamVariant[], preference: string): StreamVariant | null;
   selectVariant(variants: StreamVariant[], preference?: string): StreamVariant | null;
   createSeekState(start?: number): { position(): number; pending(): boolean; reset(position?: number): void; hold(active: boolean): void; request(target: number): number | null; observe(position: number, seeking?: boolean, settled?: boolean): number | null };
-  seekPosition(position: number, duration: number, direction: number, heldMs?: number): number;
+  seekPosition(position: number, duration: number, direction: number, heldMs?: number, seekStep?: number): number;
   nextEpisode(episodes: Episode[], season?: number, episode?: number): Episode | null;
   previousEpisode(episodes: Episode[], season?: number, episode?: number): Episode | null;
   createProgressQueue(write: (value: SaveProgress) => Promise<unknown>, changed?: (state: SaveState) => void): {

@@ -10,6 +10,7 @@ const paths = {
   collections: 'M3 9h18v12H3V9ZM5 6h14M8 3h8',
   user: 'M12 3a4 4 0 1 0 0 8 4 4 0 0 0 0-8ZM4 21v-2a8 6 0 0 1 16 0v2',
   settings: 'M4 7h16M4 17h16M9 4v6M15 14v6',
+  quality: 'M3 5h18v14H3V5ZM7 9v6M11 9v6M7 12h4M14 9v6h1a3 3 0 0 0 0-6h-1Z',
   back: 'M20 12H4m7-7-7 7 7 7',
   next: 'm5 5 10 7L5 19V5ZM19 5v14',
   previous: 'm19 5-10 7 10 7V5ZM5 5v14',

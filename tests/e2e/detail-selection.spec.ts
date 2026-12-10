@@ -140,7 +140,7 @@ test('card owns episode and voice while the player owns subtitles', async ({ pag
   await expect.poll(() => page.locator('video').evaluate(v => (v as HTMLVideoElement).readyState)).toBeGreaterThanOrEqual(2)
   const subtitles = page.locator('.player').getByRole('combobox', { name: 'Subtitles', exact: true })
   await chooseTvOption(page, subtitles, 'ru')
-  await expect.poll(() => page.locator('video').evaluate(element => element.textTracks[0]?.mode)).toBe('showing')
+  await expect.poll(() => page.locator('video').evaluate(element => element.textTracks[0]?.mode)).toBe('hidden')
   expect(requests).toHaveLength(before)
   await expect(page.locator('.player').getByRole('combobox', { name: /Voiceover|Season|Episode/ })).toHaveCount(0)
   await expect(subtitles).toHaveAttribute('data-value', 'ru')

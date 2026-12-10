@@ -118,7 +118,7 @@ test('quality/subtitles survive episode completion and cancelled auto-next', asy
   await expect.poll(() => page.locator('video').evaluate(v => (v as HTMLVideoElement).readyState)).toBeGreaterThanOrEqual(2)
   await chooseTvOption(page, page.getByRole('combobox', { name: 'Subtitles', exact: true }), 'ru')
   await chooseTvOption(page, page.getByRole('combobox', { name: 'Quality', exact: true }), '360p')
-  await expect.poll(() => page.locator('video').evaluate(element => element.textTracks[0]?.mode)).toBe('showing')
+  await expect.poll(() => page.locator('video').evaluate(element => element.textTracks[0]?.mode)).toBe('hidden')
   await expect.poll(() => page.locator('video').evaluate(element => (element as HTMLVideoElement).duration)).toBeGreaterThan(0)
   await page.locator('video').evaluate(async element => { const video = element as HTMLVideoElement; video.currentTime = video.duration - 0.1; await video.play() })
   await expect(page.getByRole('button', { name: 'Cancel', exact: true })).toBeVisible()

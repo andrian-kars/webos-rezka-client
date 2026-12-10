@@ -24,7 +24,7 @@
 - Cast and directors, each with their filmography.
 - Voiceover, season and episode selection before playback starts.
 - Quality up to 4K where the site and your account provide it. The site's files are SDR.
-- Subtitles, screen formats, accelerating seek and automatic next episode.
+- Subtitles with adjustable size and position, playback speed, screen formats, accelerating seek and automatic next episode.
 - Control with arrows, OK and Back, or the Magic Remote pointer.
 - Interface in Ukrainian and English. Titles and descriptions come from the site, in Russian.
 - Works as a guest. Signing in adds bookmarks, watched episodes, Continue watching and Premium qualities.

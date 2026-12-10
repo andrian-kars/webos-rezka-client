@@ -27,6 +27,8 @@ test('short seek moves ten seconds and holding keeps accelerating within media b
   assert.equal(seekPosition(100, 1000, 1, 3000), 160);
   assert.equal(seekPosition(100, 1000, 1, 5999), 160);
   assert.equal(seekPosition(100, 1000, 1, 6000), 220);
+  assert.equal(seekPosition(100, 1000, 1, 0, 5), 105);
+  assert.equal(seekPosition(100, 1000, 1, 3000, 5), 130);
   assert.equal(seekPosition(3, 100, -1, 0), 0);
   assert.equal(seekPosition(3, NaN, 1, 0), 3);
 });

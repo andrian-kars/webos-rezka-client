@@ -7,6 +7,7 @@ import PosterCard from './components/PosterCard.vue';
 import SkeletonView from './components/SkeletonView.vue';
 import iconUrl from '../webos/large-icon.png';
 import VideoPlayer from './components/VideoPlayer.vue';
+import { readPreferences, savePreferences } from './preferences';
 import TvSelect from './components/TvSelect.vue';
 import AppIcon from './components/AppIcon.vue';
 import genreData from './genres.json';
@@ -184,12 +185,6 @@ let retryTimer: ReturnType<typeof setTimeout> | undefined;
 let automaticRetryUsed = false;
 let removeNavigation: (() => void) | undefined;
 const message = (value: unknown) => value instanceof Error ? value.message : t('Could not load the data. Please try again.');
-function readPreferences(): Preferences {
-  try {
-    const saved = JSON.parse(localStorage.getItem('rezka.preferences') || '{}') as Partial<Preferences>;
-    return { quality: typeof saved.quality === 'string' ? saved.quality : 'max', translatorId: typeof saved.translatorId === 'string' ? saved.translatorId : '', subtitleId: typeof saved.subtitleId === 'string' ? saved.subtitleId : '', autoNext: true };
-  } catch { return { quality: 'max', translatorId: '', subtitleId: '', autoNext: true }; }
-}
 function readSearchHistory() {
   try {
     const saved: unknown = JSON.parse(localStorage.getItem(searchHistoryKey()) || '[]');
@@ -208,7 +203,7 @@ async function clearSearchHistory() {
   try { localStorage.removeItem(searchHistoryKey()); } catch { /* Keep the cleared in-memory state. */ }
   await nextTick(); document.querySelector<HTMLElement>('[data-nav-id="search-input"]')?.focus({ preventScroll: true });
 }
-function updatePreferences(value: Preferences) { Object.assign(preferences, value); try { localStorage.setItem('rezka.preferences', JSON.stringify(preferences)); } catch { settingsNote.value = t('Could not save the settings on this device.'); } }
+function updatePreferences(value: Preferences) { Object.assign(preferences, value); try { savePreferences(preferences); } catch { settingsNote.value = t('Could not save the settings on this device.'); } }
 let saves: ReturnType<typeof createProgressQueue> | undefined;
 function createAccountQueue() {
   const queue = createProgressQueue(async value => {
