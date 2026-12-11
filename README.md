@@ -23,6 +23,7 @@
 - Catalog by genre and order, the site's collections, search with suggestions and filters, and film and series pages with trailers, ratings, franchises and release schedules.
 - Cast and directors, each with their filmography.
 - New episodes from the last week, of your own series or of all, and bookmark lists that you can create, rename and delete.
+- Comments on film and series pages, closed until you open them, with spoilers hidden.
 - Voiceover, season and episode selection before playback starts.
 - Quality up to 4K where the site and your account provide it. The site's files are SDR.
 - Subtitles with adjustable size and position, playback speed, screen formats, accelerating seek and automatic next episode.

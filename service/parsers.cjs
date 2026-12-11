@@ -371,6 +371,7 @@ function parseDetails(html, url, mirror) {
   const franchiseTitle = clean(root.querySelector('.b-post__franchise_link_title')) || undefined;
   const parts = parseParts(root, { id, url: canonicalUrl, title, type, mirror });
   const rankings = parseRankings(fields['Входит в списки'], mirror);
+  const comments = Number(clean(root.querySelector('#comments-list-button em'))) || undefined;
   const trailerAvailable = root.querySelectorAll('.b-sidelinks__link.show-trailer').some(node => attr(node, 'data-id') === id) || undefined;
   return {
     id, url: canonicalUrl, title, type, poster: mediaUrl(attr(poster, 'src'), mirror),
@@ -387,6 +388,7 @@ function parseDetails(html, url, mirror) {
     ...(parts.length ? { parts } : {}),
     ...(rankings.length ? { rankings } : {}),
     ...(trailerAvailable ? { trailerAvailable } : {}),
+    ...(comments ? { comments } : {}),
   };
 }
 function parsePerson(html, url, mirror) {
@@ -486,6 +488,53 @@ function subtitleText(source) {
   if (!count || /<html|<!doctype/i.test(source)) throw fail('UNSUPPORTED_PROTOCOL', 'The subtitle format is not supported.');
   return 'WEBVTT\n\n' + converted;
 }
+const BLOCKS = new Set(['P', 'DIV', 'LI', 'UL', 'OL', 'BLOCKQUOTE']);
+// A comment's text in order, as pieces that are either plain or a spoiler.
+function commentText(node) {
+  const pieces = [];
+  const add = (text, spoiler) => {
+    const last = pieces[pieces.length - 1];
+    if (last && last.spoiler === spoiler) last.text += text; else pieces.push({ text, spoiler });
+  };
+  const walk = (parent, spoiler) => {
+    for (const child of parent.childNodes) {
+      if (child.nodeType === 3) { add(child.text.replace(/\s+/g, ' '), spoiler); continue; }
+      if (child.nodeType !== 1 || ['SCRIPT', 'STYLE', 'IFRAME'].includes(child.tagName) || child.classList.contains('title_spoiler')) continue;
+      if (child.tagName === 'BR') { add('\n', spoiler); continue; }
+      if (child.tagName === 'IMG') { add(attr(child, 'alt') || '', spoiler); continue; }
+      const hidden = spoiler || child.classList.contains('text_spoiler');
+      const block = BLOCKS.has(child.tagName);
+      if (block) add('\n', hidden);
+      walk(child, hidden);
+      if (block) add('\n', hidden);
+    }
+  };
+  walk(node, false);
+  return pieces.map(({ text, spoiler }) => ({ text: text.replace(/ *\n\s*/g, '\n').replace(/ {2,}/g, ' ').trim().slice(0, 5000), ...(spoiler ? { spoiler: true } : {}) })).filter(piece => piece.text);
+}
+// Reads the reply of /ajax/get_comments/: the list and the page links, both as HTML.
+function parseComments(data, page) {
+  if (!data || typeof data !== 'object' || typeof data.comments !== 'string') throw fail('UNSUPPORTED_PROTOCOL', 'The server did not provide the comments.');
+  const root = parse(data.comments);
+  const nodes = root.querySelectorAll('.comments-tree-item');
+  const items = usable((nodes.length ? nodes : root.querySelectorAll('.b-comment')).slice(0, 200), node => {
+    const body = node.querySelector('.b-comment') || node;
+    const id = attr(node, 'data-id') || (attr(node, 'id') || '').match(/\d+$/)?.[0];
+    const text = body.querySelector('.text');
+    const removed = body.classList.contains('b-comment__removed');
+    if (!numeric(id) || !text && !removed) throw fail('UNSUPPORTED_PROTOCOL', 'The comments were not recognised.');
+    let level = Number(attr(node, 'data-indent'));
+    if (!Number.isInteger(level)) { level = -1; for (let parent = node.parentNode; parent; parent = parent.parentNode) if (parent.classList?.contains('comments-tree-list')) level++; }
+    const date = clean(body.querySelector('.date')).replace(/^оставлен[ао]?\s+/i, '');
+    const likes = Number(clean(body.querySelector('.b-comment__likes_count')).match(/\d+/)?.[0]) || 0;
+    return { id, author: clean(body.querySelector('.name')).replace(/,$/, ''), ...(date ? { date } : {}), ...(likes ? { likes } : {}), level: Math.min(5, Math.max(0, level)), text: text ? commentText(text) : [] };
+  }).filter(item => item.text.length);
+  // The page links call sof.comments.loadComments(id, page); plain numbers and addresses are understood too.
+  const navigation = typeof data.navigation === 'string' ? data.navigation : '';
+  const pages = [...navigation.matchAll(/loadComments\(\s*\d+\s*,\s*(\d+)|cstart=(\d+)|\/page\/(\d+)|data-page=["'](\d+)/g)].map(match => Number(match.slice(1).find(Boolean)));
+  if (navigation) pages.push(...parse(navigation).querySelectorAll('a').map(clean).filter(numeric).map(Number));
+  return { items, page, hasMore: pages.some(number => number > page) };
+}
 function parseBookmarkLists(html) {
   const root = siteDocument(html);
   const items = root.querySelectorAll('.b-favorites_content__cats_list_item').map(node => {
@@ -514,7 +563,7 @@ function parseContinue(html, mirror) {
     return { id, url, title: clean(link), poster: mediaUrl(attr(link, 'data-cover_url'), mirror), meta: meta || undefined, type, ...(status ? { status } : {}), progress: { id, url, position: null, completed: node.classList.contains('watched-row'), ...(selection ? { translatorId: selection[1], season: Number(selection[2]), episode: Number(selection[3]) } : episode ? { season: Number(episode[1]), episode: Number(episode[2]) } : {}), ...(numeric(saveId) ? { saveId } : {}) } };
   });
 }
-module.exports = { fail, document, pageSummary, siteDocument, isSignInPage, contentUrl, personUrl, parseAccount, parseAccountName, parsePage, parseCollections, parseSuggestions, parseNewEpisodes, parseDetails, parsePerson, parseQuickRating, parseTrailer, parseEpisodes, parseWatched, applyWatched, translatorSelection, parseStreams, subtitleText, parseBookmarkLists, parseContinue };
+module.exports = { fail, document, pageSummary, siteDocument, isSignInPage, contentUrl, personUrl, parseAccount, parseAccountName, parsePage, parseCollections, parseSuggestions, parseNewEpisodes, parseDetails, parsePerson, parseQuickRating, parseTrailer, parseEpisodes, parseWatched, applyWatched, translatorSelection, parseStreams, subtitleText, parseBookmarkLists, parseComments, parseContinue };
 
 /*
 MIT License — ndenissov/HDRezka

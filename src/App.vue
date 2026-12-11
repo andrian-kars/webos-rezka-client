@@ -7,6 +7,7 @@ import PosterCard from './components/PosterCard.vue';
 import SkeletonView from './components/SkeletonView.vue';
 import iconUrl from '../webos/large-icon.png';
 import VideoPlayer from './components/VideoPlayer.vue';
+import CommentsSection from './components/CommentsSection.vue';
 import SettingsScreen from './components/SettingsScreen.vue';
 import ClockText from './components/ClockText.vue';
 import { readPreferences, savePreferences } from './preferences';
@@ -1002,6 +1003,7 @@ onBeforeUnmount(() => {
             <button v-if="details.parts.length > 3" class="quiet franchise-toggle" type="button" :aria-expanded="partsExpanded" @click="toggleFranchiseParts">{{ t(partsExpanded ? 'Collapse' : 'Expand') }}</button>
           </section>
           <section v-if="detailPeople.length" class="shelf detail-people" role="region" :aria-label="t('Cast')"><div class="section-heading"><h2>{{ t('Cast') }}</h2></div><div class="poster-row people-row"><button v-for="item in detailPeople" :key="item.id" class="poster-card person-card" :data-nav-id="`person-${item.id}`" :aria-label="item.name" @click="openPerson(item)"><span class="poster-image"><img v-if="item.photo" :src="item.photo" alt="" width="300" height="450" loading="lazy" decoding="async" @error="($event.target as HTMLImageElement).style.display = 'none'" /><span class="poster-fallback" aria-hidden="true">{{ item.name.slice(0, 1) }}</span></span><span class="poster-title">{{ item.name }}</span><span class="poster-meta">{{ item.role }}</span></button></div></section>
+          <CommentsSection :id="details.id" :key="details.url" :url="details.url" :count="details.comments" />
         </article>
       </template>
       <template v-else-if="route.name === 'person'">

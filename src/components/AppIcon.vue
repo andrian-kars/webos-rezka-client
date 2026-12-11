@@ -9,6 +9,7 @@ const paths = {
   anime: 'm12 2 3 7 7 3-7 3-3 7-3-7-7-3 7-3 3-7Z',
   collections: 'M3 9h18v12H3V9ZM5 6h14M8 3h8',
   calendar: 'M4 5h16v16H4V5ZM4 10h16M8 3v4M16 3v4',
+  comments: 'M4 4h16v12H10l-5 5v-5H4V4ZM8 8.5h8M8 12h5',
   user: 'M12 3a4 4 0 1 0 0 8 4 4 0 0 0 0-8ZM4 21v-2a8 6 0 0 1 16 0v2',
   settings: 'M4 7h16M4 17h16M9 4v6M15 14v6',
   quality: 'M3 5h18v14H3V5ZM7 9v6M11 9v6M7 12h4M14 9v6h1a3 3 0 0 0 0-6h-1Z',

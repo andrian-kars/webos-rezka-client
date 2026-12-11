@@ -5,7 +5,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const { createProvider } = require('../service/provider.cjs');
 const { createFixtureProvider } = require('../scripts/fixture-provider.cjs');
-const { parsePage, parseDetails, parseStreams, parseAccount, parseBookmarkLists, parseSuggestions, parseNewEpisodes } = require('../service/parsers.cjs');
+const { parsePage, parseDetails, parseStreams, parseAccount, parseBookmarkLists, parseSuggestions, parseNewEpisodes, parseComments } = require('../service/parsers.cjs');
 const fixture = name => fs.readFileSync(path.join(__dirname, 'fixtures/provider', `${name}.html`), 'utf8');
 const mirror = 'https://rezka.ag';
 const contentUrl = `${mirror}/series/drama/42-fixture.html`;
@@ -1187,4 +1187,39 @@ test('migration validates all records before deleting histories and resolves und
   fs.writeFileSync(file,JSON.stringify({version:1,entries:records}));
   const store=createProgressStore(file);assert.equal(store.get('91',localSave),null);
   assert.equal(store.get('91',{...localSave,translatorId:'2',episode:2}).position,200);
+});
+
+const comment = (id, indent, text, extra = '') => `<li id="comments-tree-item-${id}" class="comments-tree-item" data-id="${id}" data-indent="${indent}"><div id="comment-id-${id}" class="b-comment clearfix"><div class="ava"><img src="/a.png" alt="face"></div><div class="message"><div class="info"><span class="name">User ${id}</span>, <span class="date">оставлен 5 декабря 2026, 20:15</span></div><div class="text"><div id="comm-id-${id}">${text}</div></div><span class="b-comment__likes_count">(<i>${id}</i>)</span></div></div>${extra}</li>`;
+test('comments keep their order, reply level, line breaks and spoilers', () => {
+  const html = '<ol class="comments-tree-list">' + comment(1, 0, 'First &amp; best<br />line <b>two</b><img alt=":)" src="x"><script>x()</script>', '<ol class="comments-tree-list">' + comment(2, 1, 'Reply <div class="title_spoiler"><a>Спойлер</a></div><div class="text_spoiler"><p>He dies</p></div> end') + '</ol>')
+    + comment(3, 0, '') + '<li class="comments-tree-item" data-id="4" data-indent="0"><div class="b-comment b-comment__removed">Комментарий удален</div></li></ol>';
+  const result = parseComments({ comments: html, navigation: '<div class="b-navigation"><span>1</span><a href="#" onclick="sof.comments.loadComments(42, 2, true); return false;">вперёд</a></div>' }, 1);
+  assert.deepEqual(result, { page: 1, hasMore: true, items: [
+    { id: '1', author: 'User 1', date: '5 декабря 2026, 20:15', likes: 1, level: 0, text: [{ text: 'First & best\nline two:)' }] },
+    { id: '2', author: 'User 2', date: '5 декабря 2026, 20:15', likes: 2, level: 1, text: [{ text: 'Reply' }, { text: 'He dies', spoiler: true }, { text: 'end' }] },
+  ] });
+  const nested = '<ol class="comments-tree-list">' + comment(1, '', 'A').replace(' data-indent=""', '').replace('</li>', '<ol class="comments-tree-list">' + comment(2, '', 'B').replace(' data-indent=""', '') + '</ol></li>') + '</ol>';
+  assert.deepEqual(parseComments({ comments: nested }, 1).items.map(item => item.level), [0, 1]);
+  assert.deepEqual(parseComments({ comments: '', navigation: '' }, 1), { items: [], page: 1, hasMore: false });
+  for (const navigation of ['<a>2</a>', '<a href="/x?cstart=2">x</a>', '<a data-page="2">x</a>']) assert.equal(parseComments({ comments: '', navigation }, 1).hasMore, true, navigation);
+  assert.equal(parseComments({ comments: '', navigation: '<a onclick="sof.comments.loadComments(42, 1)">1</a><span>2</span>' }, 2).hasMore, false);
+  for (const bad of [null, {}, { comments: 5 }, { comments: '<ol><li class="comments-tree-item" data-id="1"><p>New layout</p></li></ol>' }]) assert.throws(() => parseComments(bad, 1), failCode('UNSUPPORTED_PROTOCOL'));
+});
+test('comments are read with one request for the right title', async () => {
+  const { provider, calls } = setup([{ comments: comment(1, 0, 'Hi'), navigation: '', last_update_id: 5 }]);
+  assert.equal((await provider.dispatch('comments', { id: '42', url: contentUrl, page: 2 })).items[0].text[0].text, 'Hi');
+  assert.equal(calls.length, 1);
+  const url = new URL(calls[0].url, mirror);
+  assert.equal(url.pathname, '/ajax/get_comments/');
+  assert.deepEqual([url.searchParams.get('news_id'), url.searchParams.get('cstart'), url.searchParams.get('type')], ['42', '2', '0']);
+  assert.equal(calls[0].headers.Referer, contentUrl);
+  for (const params of [{ id: '43', url: contentUrl }, { id: '42', url: 'https://evil.example/films/42-x.html' }, { id: '42', url: contentUrl, page: 0 }, { id: 'x', url: contentUrl }]) {
+    const bad = setup([]);
+    await assert.rejects(bad.provider.dispatch('comments', params), failCode('INVALID_INPUT'));
+  }
+  await assert.rejects(setup(['<p>not json</p>']).provider.dispatch('comments', { id: '42', url: contentUrl }), failCode('UNSUPPORTED_PROTOCOL'));
+});
+test('the number of comments comes from the title page', () => {
+  assert.equal(parseDetails(fixture('details'), contentUrl, mirror).comments, undefined);
+  assert.equal(parseDetails(fixture('details').replace('</main>', '<a id="comments-list-button">Отзывы (<em>124</em>)</a></main>'), contentUrl, mirror).comments, 124);
 });

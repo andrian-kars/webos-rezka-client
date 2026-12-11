@@ -408,6 +408,16 @@ function createProvider({ transport, progressFile, progress, lookup = dnsLookup 
         const data = await json('/engine/ajax/gettrailervideo.php', { id: postId }, url);
         return p.parseTrailer(data.code);
       }
+      case 'comments': {
+        const postId = id(params.id), page = pageNumber(params.page);
+        const url = p.contentUrl(params.url, transport.mirror);
+        if (new URL(url).pathname.match(/\/(\d+)-[^/]+\.html$/)?.[1] !== postId) throw p.fail('INVALID_INPUT', 'The film does not match the link.');
+        const query = new URLSearchParams({ t: String(Date.now()), news_id: postId, cstart: String(page), type: '0', comment_id: '0', skin: 'hdrezka' });
+        const body = await request(`/ajax/get_comments/?${query}`, { headers: { 'X-Requested-With': 'XMLHttpRequest', Referer: url } });
+        let data;
+        try { data = JSON.parse(body); } catch { throw p.fail('UNSUPPORTED_PROTOCOL', 'A JSON response was expected from the server.'); }
+        return p.parseComments(data, page);
+      }
       case 'streams': {
         const context = sessionContext();
         const postId = id(params.id); const translatorId = params.translatorId;

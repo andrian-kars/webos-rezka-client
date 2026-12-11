@@ -457,5 +457,20 @@
   "Delete the list “{name}”?": "Видалити список «{name}»?",
   "The list and its bookmarks ({n}) will be deleted from your HDRezka account. This cannot be undone.": "Список і його закладки ({n}) буде видалено з вашого облікового запису HDRezka. Цю дію не можна скасувати.",
   "The list will be deleted from your HDRezka account. This cannot be undone.": "Список буде видалено з вашого облікового запису HDRezka. Цю дію не можна скасувати.",
-  "You have no bookmark lists yet. Create one to add titles to it.": "У вас ще немає списків закладок. Створіть список, щоб додавати до нього фільми."
+  "You have no bookmark lists yet. Create one to add titles to it.": "У вас ще немає списків закладок. Створіть список, щоб додавати до нього фільми.",
+  "Comments": "Коментарі",
+  "Show comments": "Показати коментарі",
+  "Show comments ({n})": "Показати коментарі ({n})",
+  "Hide comments": "Сховати коментарі",
+  "They can give away the story.": "У них можуть розкривати сюжет.",
+  "There are no comments yet.": "Коментарів ще немає.",
+  "More comments": "Більше коментарів",
+  "Loading comments…": "Завантаження коментарів…",
+  "Spoiler": "Спойлер",
+  "Press OK to show the spoiler": "Натисніть OK, щоб показати спойлер",
+  "Press OK to read in full": "Натисніть OK, щоб прочитати повністю",
+  "Likes: {n}": "Вподобань: {n}",
+  "Guest": "Гість",
+  "The server did not provide the comments.": "Сервер не надав коментарів.",
+  "The comments were not recognised.": "Не вдалося розпізнати коментарі."
 }

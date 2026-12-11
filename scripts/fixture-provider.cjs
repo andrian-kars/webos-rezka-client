@@ -20,6 +20,7 @@ function createFixtureProvider() {
   ]);
   const extras = {
     '100': {
+      comments: 4,
       rankings: [{ name: 'Лучшие тестовые сериалы', place: 1 }], trailerAvailable: true, directors: [director], actors: [actor], franchiseTitle: 'Все части тестовой истории',
       parts: [{ ...items[0], order: 1, current: true, year: '2024', rating: '8.4' }, { ...items[3], order: 2, year: '2026', rating: '7.5' }],
       schedule: [{ season: 1, episode: 1, title: 'Начало', originalTitle: 'The Beginning', airDate: '1 октября 2026', state: 'aired', current: true }, { season: 1, episode: 2, title: 'Продолжение', originalTitle: 'The Next Chapter', airDate: '8 октября 2026', relative: 'через 4 дня', state: 'upcoming' }],
@@ -73,6 +74,14 @@ function createFixtureProvider() {
         const item = items.find(item => item.id === params.id && item.url === params.url);
         if (!item || !extras[item.id]?.trailerAvailable) throw Object.assign(new Error('Unknown fixture trailer'), { code: 'INVALID_INPUT' });
         return { url: 'https://www.youtube.com/embed/dQw4w9WgXcQ?autoplay=1' };
+      }
+      case 'comments': {
+        const post = items.find(item => item.id === params.id && item.url === params.url);
+        if (!post) throw Object.assign(new Error('Unknown fixture title'), { code: 'INVALID_INPUT' });
+        if (post.id !== '100') return { items: [], page: 1, hasMore: false };
+        const comment = (id, level, ...text) => ({ id: String(id), author: `Зритель ${id}`, date: '5 декабря 2026, 20:15', ...(level ? {} : { likes: id }), level, text: text.map((value, index) => ({ text: value, ...(index % 2 ? { spoiler: true } : {}) })) });
+        return params.page === 2 ? { items: [comment(3, 0, 'Второй сезон ещё лучше.'), comment(4, 0, 'Последний отзыв.')], page: 2, hasMore: false }
+          : { items: [comment(1, 0, 'Отличный сериал. '.repeat(60)), comment(2, 1, 'Согласен.', 'Это был секретный финал', 'Жду продолжения.'), comment(3, 0, 'Второй сезон ещё лучше.')], page: 1, hasMore: true };
       }
       case 'streams':
         return { translatorId: params.translatorId, season: params.season, episode: params.episode, variants: [{ id: '360p', label: '360p · тест', height: 360, mime: 'video/mp4', url: '/api/test-video' }, { id: '720p', label: '720p · тест', height: 720, mime: 'video/mp4', url: '/api/test-video?quality=720' }], subtitles: [{ id: 'ru', label: 'Русские', language: 'ru', url: 'https://subtitle.example.test/ru.vtt', format: 'vtt' }, { id: 'en', label: 'English', language: 'en', url: 'https://subtitle.example.test/en.vtt', format: 'vtt' }] };

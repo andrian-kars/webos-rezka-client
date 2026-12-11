@@ -14,7 +14,7 @@ Each step is one release and is done when it has tests, both languages and a che
 | 5 | Settings screen | Medium | Built in 0.7.0, works on the TV |
 | 6 | Better search | Medium | Built in 0.8.1, works on the TV with demo data; site check left |
 | 7 | Series schedule and bookmark lists | Medium | Built in 0.9.0, site and TV check left |
-| 8 | Comments | Medium | |
+| 8 | Comments | Medium | Built in 0.10.0, site and TV check left |
 | 9 | Releases and updates | Medium | |
 | 10 | Older TVs | Large | |
 

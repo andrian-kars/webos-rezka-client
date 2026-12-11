@@ -12,7 +12,8 @@ export interface FranchisePart extends Content { order: number; current?: boolea
 export interface Ranking { name: string; place?: number; url?: string }
 export interface FilmographyGroup { role: string; summary?: string; items: Content[] }
 export interface PersonDetails { id: string; name: string; originalName?: string; url: string; photo?: string; facts?: { label: string; value: string }[]; careers: FilmographyGroup[] }
-export interface Details extends Content { description: string; translators: Translator[]; episodes: Episode[]; year?: string; genres?: string[]; duration?: string; originalTitle?: string; releaseDate?: string; countries?: string[]; ageRating?: string; ratings?: Rating[]; selectedTranslatorId?: string; directors?: PersonSummary[]; actors?: PersonSummary[]; schedule?: ScheduleEpisode[]; franchiseTitle?: string; parts?: FranchisePart[]; rankings?: Ranking[]; trailerAvailable?: boolean }
+export interface Details extends Content { description: string; translators: Translator[]; episodes: Episode[]; year?: string; genres?: string[]; duration?: string; originalTitle?: string; releaseDate?: string; countries?: string[]; ageRating?: string; ratings?: Rating[]; selectedTranslatorId?: string; directors?: PersonSummary[]; actors?: PersonSummary[]; schedule?: ScheduleEpisode[]; franchiseTitle?: string; parts?: FranchisePart[]; rankings?: Ranking[]; trailerAvailable?: boolean; comments?: number }
+export interface Comment { id: string; author: string; date?: string; likes?: number; level: number; text: { text: string; spoiler?: true }[] }
 export interface StreamVariant { id: string; label: string; url: string; height?: number; mime?: string; hdr?: string; audio?: string }
 export interface Subtitle { id: string; label: string; language?: string; url: string; format?: string }
 export interface PlaybackSource { variants: StreamVariant[]; subtitles: Subtitle[]; translatorId: string; season?: number; episode?: number }
@@ -38,6 +39,7 @@ export interface Methods {
   person: { params: { url: string }; result: PersonDetails }
   partRatings: { params: { parts: { id: string; url: string }[] }; result: { ratings: { id: string; score: string; votes?: string }[] } }
   trailer: { params: { id: string; url: string }; result: { url: string } }
+  comments: { params: { id: string; url: string; page?: number }; result: Page<Comment> }
   streams: { params: { id: string; url: string; translatorId: string; season?: number; episode?: number }; result: PlaybackSource }
   subtitle: { params: { url: string }; result: { text: string } }
   newEpisodes: { params: Record<string, never>; result: { items: EpisodeUpdate[]; partial?: boolean } }

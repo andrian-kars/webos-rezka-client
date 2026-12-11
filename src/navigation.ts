@@ -59,8 +59,15 @@ function gridTarget(active: HTMLElement, key: string) {
 }
 
 function linearTarget(active: HTMLElement, key: string) {
+  if (!['ArrowUp', 'ArrowDown'].includes(key)) return;
+  const comments = active.closest<HTMLElement>('.detail-comments');
+  if (comments) {
+    const buttons = [...comments.querySelectorAll<HTMLElement>('button:not(:disabled)')];
+    const target = buttons[buttons.indexOf(active) + (key === 'ArrowUp' ? -1 : 1)];
+    return target || key === 'ArrowDown' ? { target } : undefined;
+  }
   const list = active.parentElement?.matches('.tv-select-options') ? active.parentElement : null;
-  if (!list || !['ArrowUp', 'ArrowDown'].includes(key)) return;
+  if (!list) return;
   const items = [...list.children].filter((item): item is HTMLElement => item instanceof HTMLElement && item.matches(focusSelector) && !(item as HTMLButtonElement).disabled);
   const target = items[items.indexOf(active) + (key === 'ArrowUp' ? -1 : 1)];
   return target ? { target } : undefined;
@@ -75,7 +82,7 @@ function shelfTarget(active: HTMLElement, key: string, scope: ParentNode) {
   const shelves = [...scope.querySelectorAll<HTMLElement>('.shelf')].filter(item => item.querySelector('.poster-row > .poster-card:not(:disabled),.franchise-list > .franchise-row:not(:disabled),.franchise-toggle:not(:disabled),.empty-state button:not(:disabled)'));
   const targetIndex = shelves.indexOf(shelf) + (key === 'ArrowUp' ? -1 : 1);
   const targetShelf = shelves[targetIndex];
-  if (!targetShelf) return { boundary: true as const };
+  if (!targetShelf) return { target: key === 'ArrowDown' ? scope.querySelector<HTMLElement>('.detail-comments button:not(:disabled)') || undefined : undefined, boundary: true as const, start: false };
   const franchiseList = targetShelf.querySelector<HTMLElement>('.franchise-list');
   if (key === 'ArrowUp' && franchiseList) {
     const rows = [...franchiseList.querySelectorAll<HTMLElement>('.franchise-row:not(:disabled)')];
