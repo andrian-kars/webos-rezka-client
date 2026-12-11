@@ -282,10 +282,13 @@ function createProvider({ transport, progressFile, progress, lookup = dnsLookup 
     if (!params || typeof params !== 'object' || Array.isArray(params)) throw p.fail('INVALID_INPUT', 'Invalid parameters.');
     switch (method) {
       case 'status': return status();
-      case 'configure':
+      case 'configure': {
+        // The account the app has confirmed goes along, even when its cookie has another name than expected.
+        const carryAccount = !!verifiedAccount;
         invalidateSession();
-        await transport.setMirror(params.mirror);
+        await transport.setMirror(params.mirror, { carryAccount });
         return status();
+      }
       case 'checkMirror': {
         const response = await transport.probe(params.mirror).request('/');
         if (response.status < 200 || response.status >= 300) throw p.fail('HTTP_ERROR', `The server returned HTTP ${response.status}.`, true);

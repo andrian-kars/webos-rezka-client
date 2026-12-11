@@ -66,12 +66,33 @@ class RezkaTransport {
     return url;
   }
 
-  setMirror(value) {
+  // The mirrors share one account, so a signed-in account moves with the viewer to the next mirror. Each mirror
+  // keeps its own cookies otherwise, so going back to a mirror finds its sign-in where it was.
+  setMirror(value, { carryAccount = false } = {}) {
     const url = this._url(value);
     if (url.pathname !== '/' || url.search) throw failure('BLOCKED_URL', 'Enter a mirror origin without a path or query.');
+    if (url.origin !== this.mirror && (carryAccount || this.hasAccount(this.mirror))) this._carryCookies(this.mirror, url.origin);
     this.mirror = url.origin;
     this.generation++;
     this.saveSession();
+  }
+
+  /** True when the mirror has the cookie of a signed-in account. */
+  hasAccount(origin = this.mirror) {
+    try { return this.jar.getCookiesSync(origin + '/').some(cookie => cookie.key === 'dle_user_id' && /^[1-9]\d*$/.test(cookie.value)); }
+    catch (_) { return false; }
+  }
+
+  // Copies the account's cookies to another approved mirror. A mirror's access-check cookies stay with that mirror.
+  _carryCookies(from, to) {
+    let cookies;
+    try { cookies = this.jar.getCookiesSync(from + '/'); } catch (_) { return; }
+    for (const cookie of cookies) {
+      if (/anubis|within\.website|^cf_|^__cf/i.test(cookie.key)) continue;
+      const copy = cookie.clone();
+      copy.domain = null; copy.hostOnly = null; copy.path = '/';
+      try { this.jar.setCookieSync(copy, to + '/', { ignoreError: true }); } catch (_) { /* The mirror keeps its own cookie. */ }
+    }
   }
 
   /** A separate client for another mirror, without this one's cookies. */

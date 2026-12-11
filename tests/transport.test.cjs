@@ -366,3 +366,27 @@ test('requests are spaced out even when the app asks for several at once', async
   assert.ok(new RezkaTransport().minGapMs >= 500);
   assert.equal(client.probe(mirror).minGapMs, 120);
 });
+
+test('a signed-in account moves to the next mirror, and a mirror keeps its own sign-in otherwise', () => {
+  const client = new RezkaTransport({ mirror: 'https://rezka.fi' });
+  client.jar.setCookieSync('dle_user_id=42; Path=/; Secure; HttpOnly; Max-Age=86400', 'https://rezka.fi/');
+  client.jar.setCookieSync('dle_password=hash; Path=/; Secure; HttpOnly; Max-Age=86400', 'https://rezka.fi/');
+  client.jar.setCookieSync('within.website-x-cmd-anubis-auth=check; Path=/', 'https://rezka.fi/');
+  client.setMirror('https://hdrezka.fi');
+  assert.equal(client.jar.getCookieStringSync('https://hdrezka.fi/'), 'dle_user_id=42; dle_password=hash');
+  assert.equal(client.hasAccount(), true);
+  // Back again: the account is still there.
+  client.setMirror('https://rezka.fi');
+  assert.match(client.jar.getCookieStringSync('https://rezka.fi/'), /dle_user_id=42; dle_password=hash/);
+  // From a mirror without an account, the next one keeps its own sign-in.
+  const other = new RezkaTransport({ mirror: 'https://hdrezka-home.tv' });
+  other.jar.setCookieSync('dle_user_id=7; Path=/; Secure; Max-Age=86400', 'https://rezka.fi/');
+  other.jar.setCookieSync('PHPSESSID=guest; Path=/', 'https://hdrezka-home.tv/');
+  other.setMirror('https://rezka.fi');
+  assert.equal(other.jar.getCookieStringSync('https://rezka.fi/'), 'dle_user_id=7');
+  // An account the app confirmed goes along even when the site names its cookie otherwise.
+  const named = new RezkaTransport({ mirror: 'https://rezka.fi' });
+  named.jar.setCookieSync('member=9; Path=/; Secure; Max-Age=86400', 'https://rezka.fi/');
+  named.setMirror('https://standby-rezka.tv', { carryAccount: true });
+  assert.equal(named.jar.getCookieStringSync('https://standby-rezka.tv/'), 'member=9');
+});
