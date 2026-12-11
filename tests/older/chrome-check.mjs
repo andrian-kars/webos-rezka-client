@@ -50,7 +50,11 @@ try {
     if (message.method === 'Runtime.exceptionThrown') errors.push(message.params.exceptionDetails.exception?.description || message.params.exceptionDetails.text)
     if (waiting.has(message.id)) { waiting.get(message.id)(message); waiting.delete(message.id) }
   }
-  const send = (method, params = {}) => new Promise((resolve, reject) => { waiting.set(++id, message => message.error ? reject(new Error(method + ': ' + message.error.message)) : resolve(message.result)); socket.send(JSON.stringify({ id, method, params })) })
+  const send = (method, params = {}) => new Promise((resolve, reject) => {
+    const timer = setTimeout(() => reject(new Error(`No answer to ${method} ${JSON.stringify(params).slice(0, 200)}`)), 20000)
+    waiting.set(++id, message => { clearTimeout(timer); if (message.error) reject(new Error(method + ': ' + message.error.message)); else resolve(message.result) })
+    socket.send(JSON.stringify({ id, method, params }))
+  })
   const run = async expression => {
     const { result, exceptionDetails } = await send('Runtime.evaluate', { expression, returnByValue: true, awaitPromise: true })
     if (exceptionDetails) throw new Error(exceptionDetails.exception?.description || exceptionDetails.text)
@@ -69,8 +73,8 @@ try {
   const picture = async name => { if (shots) writeFileSync(path.join(shots, `${++shot}-${name}.png`), Buffer.from((await send('Page.captureScreenshot')).data, 'base64')) }
   await send('Runtime.enable'); await send('Page.enable')
   await send('Emulation.setDeviceMetricsOverride', { width: 1920, height: 1080, deviceScaleFactor: 1, mobile: false })
-  // Headless Chrome may treat its page as being in the background; Chrome 68 cannot be told otherwise, and does not need it.
-  await send('Emulation.setFocusEmulationEnabled', { enabled: true }).catch(() => {}); await send('Page.bringToFront')
+  // Headless Chrome may treat its page as being in the background.
+  await send('Emulation.setFocusEmulationEnabled', { enabled: true }).catch(() => {})
   await send('Page.navigate', { url: origin + '/' })
   await until("document.querySelector('.poster-card')", 'Home')
   await run("localStorage.setItem('rezka.language', 'en')"); await send('Page.reload')
@@ -131,7 +135,7 @@ try {
   assert.deepEqual(errors, [], 'The app has no script errors')
   console.log('The app works in this Chrome.')
 } catch (error) { failed = error }
-browser.removeAllListeners('exit'); browser.kill(); server.close()
+browser.removeAllListeners('exit'); browser.kill('SIGKILL'); server.close()
 await new Promise(resolve => setTimeout(resolve, 500))
 try { rmSync(profile, { recursive: true, force: true, maxRetries: 5 }) } catch { /* A folder for temporary files. */ }
 if (failed) console.error(failed)
