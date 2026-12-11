@@ -29,7 +29,7 @@ const server = createServer(async (req, res) => {
 await new Promise(done => server.listen(0, '127.0.0.1', done))
 const origin = `http://127.0.0.1:${server.address().port}`
 const profile = mkdtempSync(path.join(tmpdir(), 'older-chrome-'))
-const browser = spawn(chrome, ['--headless', '--no-sandbox', '--disable-gpu', '--remote-debugging-port=0', `--user-data-dir=${profile}`, '--window-size=1920,1080', '--hide-scrollbars', '--lang=en-US', 'about:blank'])
+const browser = spawn(chrome, ['--headless', '--no-sandbox', '--disable-gpu', '--disable-audio-output', '--remote-debugging-port=0', `--user-data-dir=${profile}`, '--window-size=1920,1080', '--hide-scrollbars', '--lang=en-US', 'about:blank'])
 let failed
 try {
   let log = ''
@@ -48,10 +48,15 @@ try {
   socket.onmessage = event => {
     const message = JSON.parse(event.data)
     if (message.method === 'Runtime.exceptionThrown') errors.push(message.params.exceptionDetails.exception?.description || message.params.exceptionDetails.text)
+    if (message.method === 'Debugger.paused') console.error('Chrome was busy in:\n' + message.params.callFrames.slice(0, 12).map(frame => `  ${frame.functionName || '(anonymous)'} ${frame.url}:${frame.location.lineNumber + 1}:${frame.location.columnNumber}`).join('\n'))
     if (waiting.has(message.id)) { waiting.get(message.id)(message); waiting.delete(message.id) }
   }
   const send = (method, params = {}) => new Promise((resolve, reject) => {
-    const timer = setTimeout(() => reject(new Error(`No answer to ${method} ${JSON.stringify(params).slice(0, 200)}`)), 20000)
+    const timer = setTimeout(() => {
+      // Says what the page was doing instead of answering.
+      socket.send(JSON.stringify({ id: ++id, method: 'Debugger.pause' }))
+      setTimeout(() => reject(new Error(`No answer to ${method} ${JSON.stringify(params).slice(0, 200)}`)), 3000)
+    }, 20000)
     waiting.set(++id, message => { clearTimeout(timer); if (message.error) reject(new Error(method + ': ' + message.error.message)); else resolve(message.result) })
     socket.send(JSON.stringify({ id, method, params }))
   })
@@ -71,7 +76,7 @@ try {
   const gapBetween = async (first, second, side, what) => { const a = await box(first), b = await box(second); const gap = side === 'x' ? b.x - a.right : b.y - a.bottom; assert.ok(gap >= 4 && gap < 60, `${what}: ${gap}`) }
   let shot = 0
   const picture = async name => { if (shots) writeFileSync(path.join(shots, `${++shot}-${name}.png`), Buffer.from((await send('Page.captureScreenshot')).data, 'base64')) }
-  await send('Runtime.enable'); await send('Page.enable')
+  await send('Runtime.enable'); await send('Debugger.enable'); await send('Page.enable')
   await send('Emulation.setDeviceMetricsOverride', { width: 1920, height: 1080, deviceScaleFactor: 1, mobile: false })
   // Headless Chrome may treat its page as being in the background.
   await send('Emulation.setFocusEmulationEnabled', { enabled: true }).catch(() => {})
