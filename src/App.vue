@@ -244,7 +244,8 @@ async function clearSearchHistory() {
   try { localStorage.removeItem(searchHistoryKey()); } catch { /* Keep the cleared in-memory state. */ }
   await nextTick(); document.querySelector<HTMLElement>('[data-nav-id="search-input"]')?.focus({ preventScroll: true });
 }
-function updatePreferences(value: Preferences) { Object.assign(preferences, value); try { savePreferences(preferences); } catch { settingsNote.value = t('Could not save the settings on this device.'); } }
+// Key by key, because Object.assign into a reactive object never ends in Chrome 68 (webOS 5).
+function updatePreferences(value: Preferences) { for (const [key, item] of Object.entries(value)) (preferences as Record<string, unknown>)[key] = item; try { savePreferences(preferences); } catch { settingsNote.value = t('Could not save the settings on this device.'); } }
 let saves: ReturnType<typeof createProgressQueue> | undefined;
 function createAccountQueue() {
   const queue = createProgressQueue(async value => {
