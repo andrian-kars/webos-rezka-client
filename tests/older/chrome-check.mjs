@@ -88,7 +88,7 @@ try {
   near(await run('parseFloat(getComputedStyle(document.documentElement).fontSize)'), 24, .1, 'Font size')
   const poster = await box('.poster-card .poster-image')
   near(poster.height / poster.width, 1.5, .02, 'Poster shape')
-  assert.ok(await run("(() => { const button = document.querySelector('[data-nav-id=nav-home]'), range = document.createRange(); range.selectNodeContents([...button.childNodes].find(node => node.nodeType === 3 && node.data.trim())); return range.getBoundingClientRect().left - button.querySelector('svg').getBoundingClientRect().right })()") > 8, 'Space between a menu icon and its name')
+  assert.ok(await run("(() => { const button = document.querySelector('[data-nav-id=nav-home]'), label = button.querySelector('.nav-text'); return label.getBoundingClientRect().left - button.querySelector('svg').getBoundingClientRect().right })()") > 8, 'Space between a menu icon and its name')
   await run("document.querySelector('.poster-card').focus()"); await sleep(400)
   assert.equal(await run("getComputedStyle(document.querySelector('.poster-card .poster-image'), '::after').opacity"), '1', 'A focused poster shows its ring')
   await picture('home')
