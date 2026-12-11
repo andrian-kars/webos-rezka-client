@@ -76,8 +76,14 @@ function linearTarget(active: HTMLElement, key: string) {
 function shelfTarget(active: HTMLElement, key: string, scope: ParentNode) {
   const row = active.closest<HTMLElement>('.poster-row');
   const shelf = active.closest<HTMLElement>('.shelf');
-  if (!row || !shelf || !['ArrowUp', 'ArrowDown'].includes(key)) return;
-  const shelfControl = key === 'ArrowUp' ? shelf.querySelector<HTMLElement>('.section-heading button:not(:disabled),.empty-state button:not(:disabled)') : undefined;
+  const heading = active.closest<HTMLElement>('.section-heading');
+  if (!row && !heading || !shelf || !['ArrowUp', 'ArrowDown'].includes(key)) return;
+  if (heading && key === 'ArrowDown') {
+    const own = shelf.querySelector<HTMLElement>('.poster-row');
+    const last = own && lastFocused.get(own);
+    return { target: last?.isConnected ? last : own?.querySelector<HTMLElement>('.poster-card') || undefined, boundary: false as const };
+  }
+  const shelfControl = row && key === 'ArrowUp' ? shelf.querySelector<HTMLElement>('.section-heading button:not(:disabled),.empty-state button:not(:disabled)') : undefined;
   if (shelfControl) return { target: shelfControl, boundary: false as const };
   const shelves = [...scope.querySelectorAll<HTMLElement>('.shelf')].filter(item => item.querySelector('.poster-row > .poster-card:not(:disabled),.franchise-list > .franchise-row:not(:disabled),.franchise-toggle:not(:disabled),.empty-state button:not(:disabled)'));
   const targetIndex = shelves.indexOf(shelf) + (key === 'ArrowUp' ? -1 : 1);
@@ -93,7 +99,7 @@ function shelfTarget(active: HTMLElement, key: string, scope: ParentNode) {
   const targetRow = firstCard.closest<HTMLElement>('.poster-row')!;
   const remembered = lastFocused.get(targetRow);
   if (remembered?.isConnected && !(remembered as HTMLButtonElement).disabled) return { target: remembered, boundary: false as const, start: targetIndex === 0 };
-  const current = [...row.children].indexOf(active);
+  const current = row ? [...row.children].indexOf(active) : 0;
   const items = [...targetRow.children].filter((item): item is HTMLElement => item instanceof HTMLElement && item.matches(focusSelector) && !(item as HTMLButtonElement).disabled);
   return { target: items[Math.min(Math.max(0, current), items.length - 1)], boundary: false as const, start: targetIndex === 0 };
 }

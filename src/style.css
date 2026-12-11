@@ -248,3 +248,6 @@ button:focus-visible,input:focus-visible,summary:focus-visible,[tabindex]:focus-
 .boot-content .skeleton-line{max-width:13rem}
 
 .language-select{max-width:30rem;margin-bottom:1.5rem}
+.section-heading .see-all{margin-left:1rem;margin-right:auto;min-height:2.2rem;padding:.35rem .8rem;font-size:.82rem;color:var(--muted)}
+.section-heading .see-all:disabled{visibility:hidden}
+.rating{font-size:.78rem;padding:.2rem .45rem}

@@ -21,7 +21,9 @@
 ## Features
 
 - Catalog by genre and order, the site's collections, search with suggestions and filters, and film and series pages with trailers, ratings, franchises and release schedules.
-- Cast and directors, each with their filmography.
+- Cast and directors, each with all their titles on one screen.
+- Ratings on posters: HDRezka's, or IMDb's when there is none. Best is sorted by IMDb.
+- No Russian or Soviet titles outside your own bookmarks and Continue watching.
 - New episodes from the last week, of your own series or of all, and bookmark lists that you can create, rename and delete.
 - Comments on film and series pages, closed until you open them, with spoilers hidden.
 - Voiceover, season and episode selection before playback starts.
@@ -107,6 +109,8 @@ The tag's build makes a release with the IPK and the files for Homebrew Channel.
 
 ## Limits
 
+- The site gives ratings one title at a time, so posters get theirs gradually: the app asks only for those on the screen, about one a second, and remembers the answer for two weeks. Settings can turn this off.
+- A title's country comes from its card. Search suggestions and New episodes have no cards, so a Russian title can slip into them.
 - The site has no public API, so changes to its pages or bot protection can break the app until it is updated.
 - Watch positions in seconds stay on one TV. Other devices only see what HDRezka itself stores: the current title and episode.
 - The app is installed through Developer Mode and is not in the LG Content Store.

@@ -74,8 +74,6 @@
   "Clear": "Очистити",
   "Account list": "Список акаунта",
   "All bookmarks": "Усі закладки",
-  "Showing the first 200 results. Refine your search.": "Показано перші 200 результатів. Уточніть пошук.",
-  "Showing the first 200 items.": "Показано перші 200 записів.",
   "Nothing found": "Нічого не знайдено",
   "Loading more…": "Завантажуємо ще…",
   "Loading results…": "Завантажуємо результати…",
@@ -406,7 +404,6 @@
   "Concerts": "Концерти",
   "Stand-up": "Стендап",
   "Short films": "Короткометражні",
-  "Russian": "Російські",
   "Ukrainian": "Українські",
   "Foreign": "Зарубіжні",
   "Reality TV": "Реаліті-шоу",
@@ -415,7 +412,6 @@
   "For adults": "Для дорослих",
   "Animated series": "Мультсеріали",
   "Full-length": "Повнометражні",
-  "Soviet": "Радянські",
   "Romance": "Романтичні",
   "Mystery": "Містичні",
   "Martial arts": "Бойові мистецтва",
@@ -481,5 +477,11 @@
   "Check for updates": "Перевірити оновлення",
   "You have the latest version.": "У вас остання версія.",
   "No published version was found.": "Опублікованої версії не знайдено.",
-  "Could not check for updates. Check your connection.": "Не вдалося перевірити оновлення. Перевірте з'єднання."
+  "Could not check for updates. Check your connection.": "Не вдалося перевірити оновлення. Перевірте з'єднання.",
+  "Showing the first {n} items.": "Показано перші {n} записів.",
+  "Sorting by IMDb rating: {n} of {total}": "Сортування за рейтингом IMDb: {n} з {total}",
+  "See all": "Показати все",
+  "See all: {name}": "Показати все: {name}",
+  "Films and series": "Фільми та серіали",
+  "Ratings on posters": "Рейтинги на постерах"
 }

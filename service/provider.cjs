@@ -5,6 +5,7 @@ const { lookup: dnsLookup } = require('node:dns');
 const { BlockList, isIP } = require('node:net');
 const { createProgressStore } = require('./progress.cjs');
 const MAX_PAGES = 100;
+const MAX_UPDATES = 1000;
 const blockedAddresses = { ipv4: new BlockList(), ipv6: new BlockList() };
 const globalIPv6 = new BlockList();
 globalIPv6.addSubnet('2000::',3,'ipv6');
@@ -101,6 +102,14 @@ function createProvider({ transport, progressFile, progress, lookup = dnsLookup 
   let verifiedContext = null;
   let confirmedEpisode = null;
   const localProgress = progress || (progressFile ? createProgressStore(progressFile) : null);
+  // Russian and Soviet titles seen so far, because some lists do not give the country.
+  const hidden = new Set();
+  function shown(items) {
+    for (const item of items) if (p.isRussian(item)) hidden.add(item.id);
+    return items.filter(item => !hidden.has(item.id));
+  }
+  const shownPage = page => ({ ...page, items: shown(page.items) });
+  let cardsHaveImdb = true;
   let quickRatingActive = 0;
   const quickRatingQueue = [];
   function withQuickRatingSlot(work) {
@@ -332,20 +341,23 @@ function createProvider({ transport, progressFile, progress, lookup = dnsLookup 
           if (collection && error.status === 404) return { items: [], page, hasMore: false };
           throw error;
         }
-        return p.parsePage(html, transport.mirror, page);
+        return shownPage(p.parsePage(html, transport.mirror, page));
       }
       case 'collections': {
         const page = pageNumber(params.page);
-        return p.parseCollections(await request(listingPath('/collections/', page)), transport.mirror, page);
+        const result = p.parseCollections(await request(listingPath('/collections/', page)), transport.mirror, page);
+        return { ...result, items: result.items.filter(item => !p.isRussian(item)) };
       }
       case 'suggest': {
         const q = searchText(params.query);
-        return p.parseSuggestions(await request('/engine/ajax/search.php', { method: 'POST', form: { q }, headers: { 'X-Requested-With': 'XMLHttpRequest', Referer: transport.mirror + '/' } }), transport.mirror);
+        const { items } = p.parseSuggestions(await request('/engine/ajax/search.php', { method: 'POST', form: { q }, headers: { 'X-Requested-With': 'XMLHttpRequest', Referer: transport.mirror + '/' } }), transport.mirror);
+        // Suggestions do not give the country. Foreign titles come with their original name, so one without it is probably Russian.
+        return { items: shown(items).filter(item => /[a-zа-яёіїєґ]/i.test(item.meta || '')) };
       }
       case 'search': {
         const page = pageNumber(params.page), q = searchText(params.query);
         const query = new URLSearchParams({ do: 'search', subaction: 'search', q, page: String(page) });
-        return p.parsePage(await request(`/search/?${query}`), transport.mirror, page);
+        return shownPage(p.parsePage(await request(`/search/?${query}`), transport.mirror, page));
       }
       case 'details': {
         const url = p.contentUrl(params.url, transport.mirror);
@@ -365,7 +377,25 @@ function createProvider({ transport, progressFile, progress, lookup = dnsLookup 
       }
       case 'person': {
         const url = p.personUrl(params.url, transport.mirror);
-        return p.parsePerson(await request(new URL(url).pathname), url, transport.mirror);
+        const person = p.parsePerson(await request(new URL(url).pathname), url, transport.mirror);
+        return { ...person, careers: person.careers.map(career => ({ ...career, items: shown(career.items) })).filter((career, index) => career.items.length || !person.careers[index].items.length) };
+      }
+      // The ratings for a poster. An empty one means that the site has none, and a missing one that it was not looked up.
+      case 'rating': {
+        const postId = id(params.id);
+        const url = p.contentUrl(params.url, transport.mirror);
+        const pathname = new URL(url).pathname;
+        if (pathname.match(/\/(\d+)-[^/]+\.html$/)?.[1] !== postId) throw p.fail('INVALID_INPUT', 'The film does not match the link.');
+        if (params.imdb !== undefined && typeof params.imdb !== 'boolean') throw p.fail('INVALID_INPUT', 'Invalid parameters.');
+        if (cardsHaveImdb || !params.imdb) {
+          const found = p.parsePosterRatings(await request('/engine/ajax/quick_content.php', { method: 'POST', form: { id: postId, is_touch: '1' }, headers: { 'X-Requested-With': 'XMLHttpRequest', Referer: url } }), url, transport.mirror);
+          if (found.imdb || found.rezka && !params.imdb) return { rezka: found.rezka, ...(found.imdb ? { imdb: found.imdb } : {}) };
+        }
+        const { ratings = [] } = p.parseDetails(await request(pathname), url, transport.mirror);
+        const score = source => ratings.find(rating => rating.source === source)?.score.replace(',', '.') || '';
+        // The card left out a rating that the page has, so cards do not show it and asking for them first is a waste.
+        if (params.imdb && score('IMDb')) cardsHaveImdb = false;
+        return { rezka: score('HDRezka'), imdb: score('IMDb') };
       }
       case 'partRatings': {
         const context = sessionContext();
@@ -448,9 +478,15 @@ function createProvider({ transport, progressFile, progress, lookup = dnsLookup 
       case 'newEpisodes': {
         const html = await request('/');
         const items = p.parseNewEpisodes(html, transport.mirror);
-        // A week has some 500; that many are more than a TV list needs.
-        if (!items.length || !rememberAccount(html)) return { items: items.slice(0, 200) };
+        if (!items.length) return { items };
+        const account = rememberAccount(html);
         const context = sessionContext();
+        // This list does not give the country, so ask which series with new episodes are Russian.
+        for (let page = 1; page <= 2; page++) {
+          try { shown(p.parsePage(await request(listingPath('/series/russian/', page)), transport.mirror, page).items); }
+          catch { checkSession(context); break; }
+        }
+        if (!account) return { items: shown(items).slice(0, MAX_UPDATES) };
         const mine = new Set((await recent()).map(item => item.id));
         let more = true;
         for (let page = 1; more && page <= 3; page++) {
@@ -460,7 +496,7 @@ function createProvider({ transport, progressFile, progress, lookup = dnsLookup 
           more = result.hasMore;
         }
         checkSession(context);
-        return { items: items.map(item => mine.has(item.id) ? { ...item, mine: true } : item).filter((item, index) => item.mine || index < 200), ...(more ? { partial: true } : {}) };
+        return { items: items.map(item => mine.has(item.id) ? { ...item, mine: true } : item).filter(item => item.mine || !hidden.has(item.id)).slice(0, MAX_UPDATES), ...(more ? { partial: true } : {}) };
       }
       case 'createBookmarkList': {
         const name = listName(params.name);

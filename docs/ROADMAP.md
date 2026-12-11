@@ -17,6 +17,7 @@ Each step is one release and is done when it has tests, both languages and a che
 | 8 | Comments | Medium | Built in 0.10.0, site and TV check left |
 | 9 | Releases and updates | Medium | Built in 0.11.0; the repository is still private |
 | 10 | Older TVs | Large | Built in 0.12.1; works in Chrome 68 and 79 on GitHub, not tried on an older TV |
+| 11 | Ratings on posters, full lists, no Russian titles | Medium | Built in 0.13.0, site and TV check left |
 
 ## Steps
 
@@ -59,6 +60,10 @@ Build and test on GitHub, publish the IPK with each release, tell the user in th
 ### 10. Older TVs
 
 A second IPK for webOS 5 to 23, from the same source: older browsers (Chrome 68 and later) and an older Node.js (8 and later). webOS 3 and 4 would need a separate app, so they are not planned.
+
+### 11. Ratings on posters, full lists, no Russian titles
+
+Posters show the HDRezka rating, or IMDb's when there is none, and Best is put in IMDb's order. Each row on Home opens in full, lists hold up to 1000 titles, and a person's page shows all their titles at once. Russian and Soviet titles are left out, except from the viewer's own bookmarks and Continue watching.
 
 ## Already here
 

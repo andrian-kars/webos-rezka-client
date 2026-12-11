@@ -112,15 +112,15 @@ test('returning to a cached short page resumes automatic loading', async ({ page
   expect(page2Calls).toBe(2)
 })
 
-test('short pages auto-fill and the 200-card cap preserves existing cards', async ({ page }) => {
+test('short pages auto-fill and the 1000-card cap preserves existing cards', async ({ page }) => {
   let mode: 'short' | 'cap' = 'short', page2Calls = 0, page3Calls = 0
   await page.route('**/api/rpc', async route => {
     const { method, params } = route.request().postDataJSON()
     if (method !== 'catalog' || params.category !== 'films') { await route.continue(); return }
     if (params.page === 2) page2Calls++
     if (params.page === 3) page3Calls++
-    const count = mode === 'short' ? 2 : params.page === 2 ? 20 : 190
-    const start = params.page === 2 ? 2000 : 1000
+    const count = mode === 'short' ? 2 : params.page === 2 ? 20 : 990
+    const start = params.page === 2 ? 3000 : 1000
     await route.fulfill({ json: { returnValue: true, result: { page: params.page || 1, hasMore: mode === 'cap' || params.page !== 2, items: Array.from({ length: count }, (_, index) => item(start + index)) } } })
   })
   await page.goto('/'); await page.locator('[data-nav-id="nav-films"]').click()
@@ -129,12 +129,12 @@ test('short pages auto-fill and the 200-card cap preserves existing cards', asyn
 
   mode = 'cap'; page2Calls = 0
   await page.reload(); await page.locator('[data-nav-id="nav-films"]').click()
-  await expect(page.locator('.poster-grid .poster-card')).toHaveCount(190)
+  await expect(page.locator('.poster-grid .poster-card')).toHaveCount(990)
   const first = page.locator('[data-nav-id="catalog-1000"]')
   await first.evaluate((element: HTMLElement) => element.focus({ preventScroll: true }))
   const content = page.locator('.content-area')
   await content.evaluate(element => { element.scrollTop = element.scrollHeight; element.dispatchEvent(new Event('scroll')) })
-  await expect(page.locator('.poster-grid .poster-card')).toHaveCount(200)
+  await expect(page.locator('.poster-grid .poster-card')).toHaveCount(1000)
   await expect(first).toBeFocused()
   expect(page2Calls).toBe(1)
   expect(page3Calls).toBe(0)

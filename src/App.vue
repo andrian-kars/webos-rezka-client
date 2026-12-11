@@ -11,6 +11,7 @@ import CommentsSection from './components/CommentsSection.vue';
 import SettingsScreen from './components/SettingsScreen.vue';
 import ClockText from './components/ClockText.vue';
 import { readPreferences, savePreferences } from './preferences';
+import { imdbRating, learnRatings, lookUpRatings, ratingsOn, ratingSettled, ratingsPaused, wantImdb } from './ratings';
 import { savedMirror } from './service-store';
 import { checkDaily, newVersion } from './updates';
 import mirrorList from './mirrors.json';
@@ -20,14 +21,16 @@ import genreData from './genres.json';
 import { language, languages, serviceText, setLanguage, siteText, t } from './i18n';
 import type { BookmarkList, CatalogSort, Content, ContinueItem, Details, Episode, EpisodeUpdate, Methods, Page, PersonDetails, PersonSummary, PlaybackSource, Preferences, SaveProgress, Status } from './types';
 
-type Route = { name: 'home' | 'search' | 'catalog' | 'collections' | 'updates' | 'details' | 'person' | 'bookmarks' | 'settings' | 'profile'; title: string; category?: string; collection?: string; genre?: string; sort?: CatalogSort; year?: number; url?: string };
+type Route = { name: 'home' | 'search' | 'catalog' | 'collections' | 'updates' | 'details' | 'person' | 'bookmarks' | 'continue' | 'settings' | 'profile'; title: string; category?: string; collection?: string; genre?: string; sort?: CatalogSort; year?: number; url?: string };
 type Shelf = { id: 'continue' | 'bookmarks' | 'new' | 'popular' | 'watching' | 'soon'; title: string; subtitle: string; items: (Content | ContinueItem)[]; loading: boolean; error: string };
 type RouteSnapshot = { focus: string; scroll: number; rows: number[]; detail?: { summary?: Content; season: number; episode?: number; scheduleSeason?: number; scheduleExpanded: boolean; partsExpanded: boolean } };
+// A long list keeps every card, so it has to end somewhere.
+const maxCards = 1000;
 const route = ref<Route>({ name: 'home', title: 'Home' });
 const history: Route[] = [];
 const routeKey = (value: Route, listId = selectedList.value) => `${value.name}:${value.name === 'bookmarks' ? listId : value.name === 'catalog' ? [value.collection || value.category, value.genre || '', value.sort || 'new', value.year || ''].join('/') : value.url || ''}`;
 const snapshots = new Map<string, RouteSnapshot>();
-const cache = new Map<string, Page>();
+const cache = new Map<string, Page & { unsorted?: boolean }>();
 const shelfRequests = new Map<Shelf['id'], number>();
 const scroller = ref<HTMLElement>();
 const status = ref<Status | null>(null);
@@ -40,7 +43,7 @@ const catalogGenres = computed(() => {
   const genres = slugs.map(value => ({ value, label: t(genreData.names[value as keyof typeof genreData.names]) })).sort((a, b) => a.label.localeCompare(b.label, language.value));
   return [{ value: '', label: t('All genres') }, ...genres];
 });
-const catalogSorts = computed(() => [{ value: 'new', label: t('Recently added') }, { value: 'popular', label: t('Popular') }, { value: 'watching', label: t('Watching now') }, { value: 'soon', label: t('Coming soon') }, ...(route.value.collection ? [] : [{ value: 'best', label: t('Best') }])]);
+const catalogSorts = computed(() => [{ value: 'new', label: t('Recently added') }, { value: 'popular', label: t('Popular') }, { value: 'watching', label: t('Watching now') }, { value: 'soon', label: t('Coming soon') }, ...(!route.value.category ? [] : [{ value: 'best', label: t('Best') }])]);
 const catalogYears = computed(() => {
   const current = new Date().getFullYear();
   return [{ value: 0, label: t('All years') }, ...Array.from({ length: current - 1929 }, (_, index) => ({ value: current - index, label: String(current - index) }))];
@@ -105,7 +108,7 @@ const updates = ref<EpisodeUpdate[]>();
 let updatesAt = 0;
 const updatesPartial = ref(false);
 const updatesScope = ref<'mine' | 'all'>('mine');
-const shownUpdates = computed(() => (updates.value || []).filter(item => !status.value?.account || updatesScope.value === 'all' || item.mine).slice(0, 200));
+const shownUpdates = computed(() => (updates.value || []).filter(item => !status.value?.account || updatesScope.value === 'all' || item.mine));
 const updateDays = computed(() => {
   const today = new Date(), yesterday = new Date(today); yesterday.setDate(today.getDate() - 1);
   const local = (value: Date) => [value.getFullYear(), value.getMonth() + 1, value.getDate()].map(part => String(part).padStart(2, '0')).join('-');
@@ -211,6 +214,7 @@ let trailerController = new AbortController();
 const playerOpen = ref(false);
 const playerRef = ref<InstanceType<typeof VideoPlayer>>();
 const preferences = reactive<Preferences>(readPreferences());
+watch(() => preferences.posterRatings, value => { ratingsOn.value = value; lookUpRatings(); }, { immediate: true });
 const sync = reactive({ status: 'idle', count: 0, error: '' });
 const pendingPositions = ref<SaveProgress[]>([]);
 const episodeSyncError = ref('');
@@ -411,7 +415,7 @@ async function filterCatalog(change: { genre?: string; sort?: CatalogSort; year?
   const version = beginRequest(), cached = cache.get(routeKey(target));
   cards.value = cached?.items || []; page.value = cached?.page || 1; hasMore.value = cached?.hasMore || false;
   loading.value = false; screenError.value = ''; loadMoreFailed.value = false;
-  if (cached) { await nextTick(); maybeLoadMore(); } else await loadCards(false, version);
+  if (cached) { if (cached.unsorted) sortByImdb(cards.value); await nextTick(); maybeLoadMore(); } else await loadCards(false, version);
 }
 async function navigate(target: Route, push = true, captured = false) {
   if (initializing.value || bootstrapError.value) return;
@@ -429,6 +433,7 @@ async function navigate(target: Route, push = true, captured = false) {
 }
 function beginRequest() {
   screenController.abort(); screenController = new AbortController();
+  sortByImdb([]);
   sourceController.abort(); sourceKey = ''; sourceRequest = undefined;
   preparedSource.value = undefined; sourceError.value = '';
   return ++requestVersion;
@@ -458,7 +463,7 @@ async function loadRoute(restoreAtStart = false) {
     if (restoreAtStart) restoredTarget = await restoreFocus();
     if (!fresh) await loadUpdates(version);
   }
-  else if (route.value.name === 'catalog' || route.value.name === 'collections' || route.value.name === 'bookmarks') {
+  else if (route.value.name === 'catalog' || route.value.name === 'collections' || route.value.name === 'bookmarks' || route.value.name === 'continue') {
     const cached = cache.get(routeKey(route.value));
     cards.value = cached?.items || []; page.value = cached?.page || 1; hasMore.value = cached?.hasMore || false;
     loading.value = !cached;
@@ -466,7 +471,7 @@ async function loadRoute(restoreAtStart = false) {
     if (route.value.name === 'bookmarks') await loadLists();
     if (version !== requestVersion) return;
     if (!cached) await loadCards(false, version);
-    else { loading.value = false; screenError.value = ''; }
+    else { loading.value = false; screenError.value = ''; if (cached.unsorted) sortByImdb(cards.value); }
   } else if (route.value.name === 'search') {
     const searchRouteKey = routeKey(route.value);
     const cached = cache.get(routeKey(route.value));
@@ -525,8 +530,36 @@ async function loadShelf(shelf: Shelf, version = requestVersion) {
   } catch (error) { if (current() && !screenController.signal.aborted) shelf.error = message(error); }
   finally { if (current()) shelf.loading = false; }
 }
+function seeAll(shelf: Shelf) {
+  void navigate(shelf.id === 'continue' || shelf.id === 'bookmarks' ? { name: shelf.id, title: shelf.title } : { name: 'catalog', title: 'Films and series', sort: shelf.id });
+}
+// The site's Best is in its own order. Once the IMDb ratings of the titles just loaded are known, they are put in IMDb's order.
+const sorting = ref<Content[]>([]);
+const sorted = computed(() => sorting.value.filter(item => ratingSettled(item.id, true)).length);
+function sortByImdb(items: Content[]) {
+  if (!items.length && !sorting.value.length) return;
+  const waiting = ratingsOn.value && !ratingsPaused.value;
+  sorting.value = waiting ? items : []; wantImdb(sorting.value);
+}
+watch([sorting, sorted, ratingsPaused, ratingsOn], async () => {
+  const items = sorting.value;
+  if (!items.length) return;
+  if (ratingsPaused.value || !ratingsOn.value) { sortByImdb([]); return; }
+  if (sorted.value < items.length) return;
+  sortByImdb([]);
+  const ids = new Set(items.map(item => item.id)), start = cards.value.findIndex(item => ids.has(item.id));
+  const order = items.map((item, index) => ({ item, index, score: imdbRating(item.id) })).sort((a, b) => b.score - a.score || a.index - b.index);
+  const focused = document.activeElement as HTMLElement | null;
+  cards.value = [...cards.value.slice(0, start), ...order.map(entry => entry.item), ...cards.value.slice(start + items.length)];
+  const key = routeKey(route.value), cached = cache.get(key);
+  if (cached) cache.set(key, { ...cached, items: cards.value, unsorted: false });
+  await nextTick();
+  // Moving a card takes the focus away from it.
+  if (focused?.isConnected && document.activeElement === document.body) focused.focus();
+});
+let emptyPages = 0;
 async function loadCards(more = false, version = requestVersion) {
-  if (more && (loading.value || !hasMore.value || cards.value.length >= 200)) return;
+  if (more && (loading.value || !hasMore.value || cards.value.length >= maxCards)) return;
   loading.value = true; screenError.value = ''; loadMoreFailed.value = false;
   let succeeded = false;
   const targetPage = more ? page.value + 1 : 1;
@@ -535,17 +568,23 @@ async function loadCards(more = false, version = requestVersion) {
   const key = routeKey(snapshot, listId);
   try {
     const options = { signal: screenController.signal };
-    const result = snapshot.name === 'search' ? await api.call('search', { query: searchedQuery.value, page: targetPage }, options) : snapshot.name === 'bookmarks' ? await api.call('bookmarks', { listId: listId || undefined, page: targetPage }, options) : snapshot.name === 'collections' ? await api.call('collections', { page: targetPage }, options) : await api.call('catalog', { ...(snapshot.collection ? { collection: snapshot.collection } : { category: snapshot.category }), ...(snapshot.genre ? { genre: snapshot.genre } : {}), page: targetPage, sort: snapshot.sort || 'new', ...(snapshot.year ? { year: snapshot.year } : {}) }, options);
+    const result = snapshot.name === 'search' ? await api.call('search', { query: searchedQuery.value, page: targetPage }, options) : snapshot.name === 'bookmarks' ? await api.call('bookmarks', { listId: listId || undefined, page: targetPage }, options) : snapshot.name === 'continue' ? await api.call('continueWatching', { page: targetPage }, options) : snapshot.name === 'collections' ? await api.call('collections', { page: targetPage }, options) : await api.call('catalog', { ...(snapshot.collection ? { collection: snapshot.collection } : { category: snapshot.category }), ...(snapshot.genre ? { genre: snapshot.genre } : {}), page: targetPage, sort: snapshot.sort || 'new', ...(snapshot.year ? { year: snapshot.year } : {}) }, options);
     if (version !== requestVersion) return;
-    cards.value = (more ? [...cards.value, ...result.items.filter(item => !cards.value.some(existing => existing.id === item.id))] : result.items).slice(0, 200);
-    page.value = result.page; hasMore.value = result.hasMore && cards.value.length < 200;
+    const before = more ? cards.value : [], ids = new Set(before.map(item => item.id));
+    const added = result.items.filter(item => !ids.has(item.id)).slice(0, maxCards - before.length);
+    cards.value = [...before, ...added];
+    // Whole pages can be empty, as Russian titles are left out. Do not search the site for ever.
+    emptyPages = added.length ? 0 : more ? emptyPages + 1 : 1;
+    page.value = result.page; hasMore.value = result.hasMore && cards.value.length < maxCards && emptyPages < 3;
+    const best = snapshot.sort === 'best';
     if (snapshot.name === 'bookmarks') {
       if (!listId) bookmarksComplete.value = !result.hasMore;
       if (!listId && bookmarksComplete.value) confirmedBookmarks.clear();
       cards.value.forEach(item => confirmedBookmarks.add(item.id));
     }
-    // ponytail: retain 200 cards per route; use virtualized lists if browsing thousands becomes necessary.
-    cache.set(key, { ...result, items: cards.value, hasMore: hasMore.value });
+    // Continue watching changes with every film watched.
+    if (snapshot.name !== 'continue') cache.set(key, { ...result, items: cards.value, hasMore: hasMore.value, unsorted: best });
+    if (best) sortByImdb([...sorting.value, ...added]);
     if (cache.size > 8) cache.delete(cache.keys().next().value!);
     succeeded = true;
   } catch (error) { if (version === requestVersion && !screenController.signal.aborted) { screenError.value = message(error); loadMoreFailed.value = more; } }
@@ -554,7 +593,7 @@ async function loadCards(more = false, version = requestVersion) {
 function maybeLoadMore() {
   const root = scroller.value;
   // A filtered list may stay short however much is loaded, so then the user asks for more.
-  if (!root || filtering.value || !['catalog', 'collections', 'search', 'bookmarks'].includes(route.value.name) || loading.value || screenError.value || !hasMore.value || cards.value.length >= 200) return;
+  if (!root || filtering.value || !['catalog', 'collections', 'search', 'bookmarks', 'continue'].includes(route.value.name) || loading.value || screenError.value || !hasMore.value || cards.value.length >= maxCards) return;
   if (root.scrollHeight - root.scrollTop - root.clientHeight <= root.clientHeight * .6) void loadCards(true);
 }
 function retryCards() {
@@ -659,7 +698,7 @@ async function loadDetails(version = requestVersion, requestedTranslator?: strin
     const ownRating = value.ratings?.find(item => item.source === 'HDRezka');
     const currentPart = value.parts?.find(item => item.current);
     if (currentPart && ownRating) { currentPart.rezkaRating = ownRating.score; currentPart.rezkaVotes = ownRating.votes; }
-    details.value = value;
+    details.value = value; learnRatings(value.id, value.ratings);
     const desired = requestedTranslator || selectTranslator(value.translators, preferences.translatorId, requestedContinue?.translatorId || requestedContinue?.providerTranslatorId, value.selectedTranslatorId);
     translator.value = value.translators.find(item => item.id === desired)?.id || value.selectedTranslatorId || value.translators[0]?.id || '';
     if (!requestedTranslator && desired && translator.value === desired && (value.selectedTranslatorId || value.translators[0]?.id) !== desired) { await loadDetails(version, desired, preserveEpisode); return; }
@@ -943,16 +982,17 @@ onBeforeUnmount(() => {
     <main ref="scroller" class="content-area" :class="{ 'collections-screen': route.name === 'collections' }" @scroll.passive="maybeLoadMore"><header v-if="route.name !== 'home' && route.name !== 'details' && route.name !== 'person'" class="page-header"><h1>{{ t(route.title) }}</h1></header><h1 v-else-if="route.name === 'home'" class="sr-only">{{ t('What shall we watch today?') }}</h1>
       <div v-if="visibleWarnings.length" class="warning-strip" role="status">{{ visibleWarnings.join(' · ') }}</div>
       <div v-if="watchedPending.size || watchedNote || watchedError" class="sync-notice" :class="{ failed: !!watchedError }" role="status"><span>{{ watchedError || (watchedPending.size ? t('Updating watched marks…') : watchedNote) }}</span><button v-if="watchedError" @click="retryWatched">{{ t('Retry marks') }}</button><button v-else-if="!watchedPending.size" @click="watchedNote = ''" :aria-label="t('Close the watched episodes notification')">×</button></div>
-      <template v-if="route.name === 'home'"><section v-for="shelf in visibleShelves" :key="shelf.id" class="shelf"><div class="section-heading"><div><h2>{{ t(shelf.title) }}</h2><p>{{ t(shelf.subtitle) }}</p></div></div><SkeletonView v-if="shelf.loading && !shelf.items.length" kind="shelves" /><div v-if="shelf.error" class="empty-state compact" role="alert"><p>{{ shelf.error }}</p><button @click="loadShelf(shelf)">{{ t('Retry') }}</button></div><div v-else-if="!shelf.loading && !shelf.items.length" class="empty-state compact"><span aria-hidden="true">{{ shelf.id === 'continue' ? '▷' : '＋' }}</span><div><h3>{{ t(shelf.id === 'continue' ? 'Your history starts with the first film' : shelf.id === 'bookmarks' ? 'Your future favourites' : 'Nothing here yet') }}</h3><p>{{ t(shelf.id === 'continue' ? 'Items from your account will appear here.' : shelf.id === 'bookmarks' ? 'Add films and series to your lists from their pages.' : 'Try refreshing this section a little later.') }}</p></div></div><div v-if="shelf.items.length" class="poster-row"><PosterCard v-for="item in shelf.items" :key="item.id" :item="item" :context="shelf.id" @select="openContent" /></div></section></template>
-      <template v-else-if="route.name === 'search' || route.name === 'catalog' || route.name === 'collections' || route.name === 'bookmarks'">
+      <template v-if="route.name === 'home'"><section v-for="shelf in visibleShelves" :key="shelf.id" class="shelf"><div class="section-heading"><div><h2>{{ t(shelf.title) }}</h2><p>{{ t(shelf.subtitle) }}</p></div><button class="quiet see-all" :disabled="!shelf.items.length" type="button" :data-nav-id="`all-${shelf.id}`" :aria-label="t('See all: {name}', { name: t(shelf.title) })" @click="seeAll(shelf)">{{ t('See all') }}</button></div><SkeletonView v-if="shelf.loading && !shelf.items.length" kind="shelves" /><div v-if="shelf.error" class="empty-state compact" role="alert"><p>{{ shelf.error }}</p><button @click="loadShelf(shelf)">{{ t('Retry') }}</button></div><div v-else-if="!shelf.loading && !shelf.items.length" class="empty-state compact"><span aria-hidden="true">{{ shelf.id === 'continue' ? '▷' : '＋' }}</span><div><h3>{{ t(shelf.id === 'continue' ? 'Your history starts with the first film' : shelf.id === 'bookmarks' ? 'Your future favourites' : 'Nothing here yet') }}</h3><p>{{ t(shelf.id === 'continue' ? 'Items from your account will appear here.' : shelf.id === 'bookmarks' ? 'Add films and series to your lists from their pages.' : 'Try refreshing this section a little later.') }}</p></div></div><div v-if="shelf.items.length" class="poster-row"><PosterCard v-for="item in shelf.items" :key="item.id" :item="item" :context="shelf.id" @select="openContent" /></div></section></template>
+      <template v-else-if="route.name === 'search' || route.name === 'catalog' || route.name === 'collections' || route.name === 'bookmarks' || route.name === 'continue'">
         <template v-if="route.name === 'search'"><form class="search-form" @submit.prevent="search(true)"><label class="sr-only" for="search-query">{{ t('Film or series title') }}</label><input id="search-query" v-model="query" name="query" data-nav-id="search-input" data-autofocus :placeholder="t('Film or series title…')" type="search" autocomplete="off" @input="scheduleSuggestions" @keydown="navigateSearchInput" /><button class="primary" data-nav-id="search-submit" type="submit" @keydown.left="focusSearchElement($event, '#search-query')" @keydown.down="focusSearchElement($event, belowSearch)">{{ t('Find') }}</button></form>
           <section v-if="suggestions.length" class="search-suggestions" role="region" :aria-label="t('Suggestions')"><button v-for="(item, index) in suggestions" :key="item.id" class="search-suggestion" :data-nav-id="`suggest-${item.id}`" type="button" @click="openSuggestion(item)" @keydown.up="index === 0 && focusSearchElement($event, '[data-nav-id=search-submit]')"><span class="search-suggestion-title">{{ item.title }}</span><span class="search-suggestion-meta">{{ [facets.category.of(item) && facets.category.name(facets.category.of(item)), item.meta].filter(Boolean).join(' · ') }}</span><span v-if="item.rating" class="search-suggestion-rating">{{ item.rating }}</span></button></section>
           <section v-if="searchHistory.length && !suggestions.length" class="search-history" role="region" :aria-label="t('Recent searches')"><div class="search-history-heading"><span>{{ t('Recent searches') }}</span><button class="quiet" data-nav-id="search-clear" type="button" @click="clearSearchHistory" @keydown.up="focusSearchElement($event, '[data-nav-id=search-submit]')" @keydown.left="focusSearchElement($event, '.search-history-query:last-child')" @keydown.down="focusSearchElement($event, belowHistory)">{{ t('Clear') }}</button></div><div class="search-history-items"><button v-for="item in searchHistory" :key="item" class="search-history-query" type="button" @click="repeatSearch(item)" @keydown="navigateSearchHistory">{{ item }}</button></div></section>
           <div v-if="searchFacets.length" class="bookmarks-toolbar catalog-toolbar search-filters" @keydown.up="leaveSearchFilters"><TvSelect v-for="facet in searchFacets" :key="facet.name" :label="facet.label" :model-value="searchFilters[facet.name]" :options="facet.options" @change="filterSearch(facet.name, String($event))" /></div></template>
         <div v-if="route.name === 'bookmarks'" class="bookmarks-toolbar bookmarks-lists"><TvSelect :label="t('Account list')" :model-value="selectedList" :options="[{ value: '', label: t('All bookmarks') }, ...lists.map(list => ({ value: list.id, label: `${list.name}${list.count === undefined ? '' : ` (${list.count})`}` }))]" @update:model-value="selectedList = String($event)" @change="loadCards(false, beginRequest())" /><button type="button" data-nav-id="list-new" @click="editList('list-new')">{{ t('New list') }}</button><template v-if="currentList"><button type="button" data-nav-id="list-rename" @click="editList('list-rename')">{{ t('Rename') }}</button><button type="button" data-nav-id="list-delete" @click="editList('list-delete')">{{ t('Delete list') }}</button></template><p v-if="listsError" class="error-text" role="alert">{{ listsError }}</p></div>
-        <div v-if="route.name === 'catalog'" class="bookmarks-toolbar catalog-toolbar"><TvSelect v-if="!route.collection" :label="t('Genre')" :model-value="route.genre || ''" :options="catalogGenres" @change="filterCatalog({ genre: String($event) })" /><TvSelect :label="t('Sort by')" :model-value="route.sort || 'new'" :options="catalogSorts" @change="filterCatalog({ sort: $event as CatalogSort })" /><TvSelect v-if="route.sort === 'best'" :label="t('Year')" :model-value="route.year || 0" :options="catalogYears" @change="filterCatalog({ year: Number($event) || undefined })" /></div>
-        <p v-if="cards.length >= 200" class="muted">{{ t(route.name === 'search' ? 'Showing the first 200 results. Refine your search.' : 'Showing the first 200 items.') }}</p>
-        <SkeletonView v-if="loading && !cards.length" kind="grid" :count="preferences.cards * 2" /><div v-if="screenError && !cards.length" class="error-box" role="alert"><p>{{ screenError }}</p><button @click="retryCards">{{ t('Retry') }}</button></div><p v-if="!shownCards.length && !loading && !screenError && (route.name !== 'search' || searchedQuery)" class="empty-message" role="status">{{ t('Nothing found') }}</p><div class="poster-grid" :aria-busy="loading"><PosterCard v-for="item in shownCards" :key="item.id" :item="item" :context="route.name" @select="openContent" /></div><SkeletonView v-if="loading && cards.length" kind="grid" :count="preferences.cards" /><div v-if="screenError && cards.length" class="pagination-error" role="alert"><span>{{ screenError }}</span><button @click="retryCards">{{ t('Retry') }}</button></div><button v-if="filtering && hasMore && !screenError" class="quiet search-more" data-nav-id="search-more" type="button" @click="loadCards(true)">{{ t('Look through more results') }}</button><span v-if="loading" class="sr-only" role="status">{{ t(cards.length ? 'Loading more…' : 'Loading results…') }}</span>
+        <div v-if="route.name === 'catalog'" class="bookmarks-toolbar catalog-toolbar"><TvSelect v-if="route.category" :label="t('Genre')" :model-value="route.genre || ''" :options="catalogGenres" @change="filterCatalog({ genre: String($event) })" /><TvSelect :label="t('Sort by')" :model-value="route.sort || 'new'" :options="catalogSorts" @change="filterCatalog({ sort: $event as CatalogSort })" /><TvSelect v-if="route.sort === 'best'" :label="t('Year')" :model-value="route.year || 0" :options="catalogYears" @change="filterCatalog({ year: Number($event) || undefined })" /></div>
+        <p v-if="sorting.length" class="muted" role="status">{{ t('Sorting by IMDb rating: {n} of {total}', { n: sorted, total: sorting.length }) }}</p>
+        <p v-if="cards.length >= maxCards" class="muted">{{ t('Showing the first {n} items.', { n: maxCards }) }}</p>
+        <SkeletonView v-if="loading && !cards.length" kind="grid" :count="preferences.cards * 2" /><div v-if="screenError && !cards.length" class="error-box" role="alert"><p>{{ screenError }}</p><button @click="retryCards">{{ t('Retry') }}</button></div><p v-if="!shownCards.length && !loading && !screenError && (route.name !== 'search' || searchedQuery)" class="empty-message" role="status">{{ t('Nothing found') }}</p><div class="poster-grid" :aria-busy="loading"><PosterCard v-for="item in shownCards" :key="item.id" :item="item" :context="route.name" :imdb="route.sort === 'best'" @select="openContent" /></div><SkeletonView v-if="loading && cards.length" kind="grid" :count="preferences.cards" /><div v-if="screenError && cards.length" class="pagination-error" role="alert"><span>{{ screenError }}</span><button @click="retryCards">{{ t('Retry') }}</button></div><button v-if="filtering && hasMore && !screenError" class="quiet search-more" data-nav-id="search-more" type="button" @click="loadCards(true)">{{ t('Look through more results') }}</button><span v-if="loading" class="sr-only" role="status">{{ t(cards.length ? 'Loading more…' : 'Loading results…') }}</span>
       </template>
       <template v-else-if="route.name === 'updates'">
         <div v-if="status?.account" class="bookmarks-toolbar"><TvSelect :label="t('Show')" :model-value="updatesScope" :options="[{ value: 'mine', label: t('My series') }, { value: 'all', label: t('All series') }]" @change="updatesScope = $event as 'mine' | 'all'" /></div>
@@ -1014,7 +1054,7 @@ onBeforeUnmount(() => {
         <div v-if="screenError" class="error-box" role="alert"><p>{{ screenError }}</p><button @click="loadPerson(beginRequest())">{{ t('Retry') }}</button></div>
         <article v-if="person" class="person-detail" :aria-busy="loading">
           <div class="person-hero"><div class="person-photo"><img v-if="person.photo" :src="person.photo" :alt="person.name" width="360" height="480" @error="($event.target as HTMLImageElement).style.display = 'none'" /><span aria-hidden="true">{{ person.name.slice(0, 1) }}</span></div><div class="person-info"><p class="eyebrow">{{ t('FILMOGRAPHY') }}</p><h1>{{ person.name }}</h1><p v-if="person.originalName && person.originalName !== person.name" class="detail-original-title">{{ person.originalName }}</p><dl v-if="person.facts?.length" class="person-facts"><div v-for="fact in person.facts" :key="fact.label"><dt>{{ fact.label }}</dt><dd>{{ fact.value }}</dd></div></dl></div></div>
-          <section v-for="career in person.careers" :key="career.role" class="shelf person-career" role="region" :aria-label="career.role"><div class="section-heading"><div><h2>{{ career.role }}</h2><p v-if="career.summary">{{ career.summary }}</p></div><span v-if="career.summary" class="career-summary">{{ career.summary }}</span></div><div class="poster-row"><PosterCard v-for="item in career.items" :key="item.id" :item="item" :context="`career-${person.id}-${career.role}`" @select="openContent" /></div></section>
+          <section v-for="career in person.careers" :key="career.role" class="shelf person-career" role="region" :aria-label="career.role"><div class="section-heading"><div><h2>{{ career.role }}</h2><p v-if="career.summary">{{ career.summary }}</p></div><span v-if="career.summary" class="career-summary">{{ career.summary }}</span></div><div class="poster-grid"><PosterCard v-for="item in career.items" :key="item.id" :item="item" :context="`career-${person.id}-${career.role}`" @select="openContent" /></div></section>
         </article>
       </template>
       <SettingsScreen v-else-if="route.name === 'settings'" :preferences="preferences" :mirror="mirror" :mirrors="mirrors" :error="accountError" @preferences="updatePreferences" @mirror="changeMirror" @retry="initialize()" />

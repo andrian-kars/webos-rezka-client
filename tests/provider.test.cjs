@@ -411,19 +411,19 @@ test('new episodes are read from the home page and joined by voiceover', () => {
 });
 test('new episodes mark series from bookmarks and Continue watching, with few requests', async () => {
   const continueHtml = fixture('account').replace('</main>', '<div id="videosaves-list"><div class="b-videosaves__list_item" id="videosave-1"><div class="td title"><a href="/cartoons/5-x.html">Cartoon</a></div><div class="td info">1 сезон 2 серия</div></div></div></main>');
-  const member = setup([updatesPage(), continueHtml, favorites(true)]);
+  const member = setup([updatesPage(), listPage([]), listPage([]), continueHtml, favorites(true)]);
   const result = await member.provider.dispatch('newEpisodes', {});
   assert.deepEqual(result.items.filter(item => item.mine).map(item => item.id), ['42', '5']);
   assert.equal(result.partial, undefined);
-  assert.deepEqual(member.calls.map(call => call.url), ['/', '/continue/', '/favorites/']);
+  assert.deepEqual(member.calls.map(call => call.url), ['/', '/series/russian/', '/series/russian/page/2/', '/continue/', '/favorites/']);
 
   const many = favorites(true).replace('</main>', '<div class="b-navigation"><a href="/favorites/page/9/">9</a></div></main>');
-  const busy = setup([updatesPage(), continueHtml, many, many, many]);
+  const busy = setup([updatesPage(), new Error('down'), continueHtml, many, many, many]);
   assert.equal((await busy.provider.dispatch('newEpisodes', {})).partial, true);
 
-  const guest = setup([updatesPage('catalog')]);
+  const guest = setup([updatesPage('catalog'), listPage([]), listPage([])]);
   assert.equal((await guest.provider.dispatch('newEpisodes', {})).items.length, 3);
-  assert.equal(guest.calls.length, 1);
+  assert.equal(guest.calls.length, 3);
   assert.deepEqual(await setup([fixture('catalog')]).provider.dispatch('newEpisodes', {}), { items: [] });
 });
 
@@ -1222,4 +1222,57 @@ test('comments are read with one request for the right title', async () => {
 test('the number of comments comes from the title page', () => {
   assert.equal(parseDetails(fixture('details'), contentUrl, mirror).comments, undefined);
   assert.equal(parseDetails(fixture('details').replace('</main>', '<a id="comments-list-button">Отзывы (<em>124</em>)</a></main>'), contentUrl, mirror).comments, 124);
+});
+
+const madeIn = (id, meta, path = '/films/drama/' + id + '-x.html') => `<div class="b-content__inline_item" data-id="${id}"><div class="b-content__inline_item-cover"></div><div class="b-content__inline_item-link"><a href="${path}">Title ${id}</a><div>${meta}</div></div></div>`;
+const mixed = [madeIn(1, '2006, Россия, Драмы'), madeIn(2, '2024, США, Драмы'), madeIn(3, '1975, СССР, Комедии'), madeIn(4, '2020 - ..., Украина, Комедии'), madeIn(5, '2020', '/series/russian/5-x.html'), madeIn(6, '2019, Украина / Россия, Драмы'), madeIn(7, '2024, Белоруссия, Драмы')];
+const ids = items => items.map(item => item.id);
+test('Russian and Soviet titles are left out of everything but the viewer\'s own lists', async () => {
+  const { provider } = setup([listPage(mixed), listPage(mixed), suggestionList([
+    '<li><a href="/films/drama/3-x.html"><span class="enty">Seen before</span> (Name, 1975)</a></li>',
+    '<li><a href="/films/drama/8-x.html"><span class="enty">No original name</span> (1975)</a></li>',
+    '<li><a href="/films/drama/9-x.html"><span class="enty">Foreign</span> (Foreign, 1975)</a></li>',
+  ])]);
+  const page = await provider.dispatch('catalog', { category: 'films' });
+  assert.deepEqual(ids(page.items), ['2', '4', '7']);
+  assert.deepEqual(ids((await provider.dispatch('search', { query: 'x' })).items), ['2', '4', '7']);
+  assert.deepEqual(ids((await provider.dispatch('suggest', { query: 'x' })).items), ['9']);
+
+  const person = `<main id="main"><div class="b-post b-person"><div class="b-post__title"><div class="t1">Name</div></div><div class="b-person__career"><h2>Actor</h2>${mixed.join('')}</div><div class="b-person__career"><h2>Director</h2>${mixed[0]}</div></div></main>`;
+  const { careers } = await setup([person]).provider.dispatch('person', { url: mirror + '/person/7-name/' });
+  assert.deepEqual(careers.map(career => [career.role, ids(career.items)]), [['Actor', ['2', '4', '7']]]);
+
+  const collections = '<div id="main"><div class="b-content__collections_list">' + ['Русские комедии', 'Советские фильмы', 'Фильмы Netflix'].map((title, id) => `<div class="b-content__collections_item"><a class="title" href="/collections/${id + 1}-x/">${title}</a></div>`).join('') + '</div></div>';
+  assert.deepEqual(ids((await setup([collections]).provider.dispatch('collections', {})).items), ['3-x']);
+
+  const own = fixture('account').replace('<main id="main">', '<main id="main"><div id="user-favorites-holder"></div>' + mixed.join(''));
+  assert.equal((await setup([own]).provider.dispatch('bookmarks', {})).items.length, mixed.length);
+});
+test('new episodes leave out series that the site lists as Russian', async () => {
+  const russian = listPage([madeIn(42, '2024, Россия, Драмы', '/series/drama/42-x.html')]);
+  const { provider } = setup([updatesPage('catalog'), russian, listPage([])]);
+  const all = (await setup([updatesPage('catalog'), listPage([]), listPage([])]).provider.dispatch('newEpisodes', {})).items;
+  const left = (await provider.dispatch('newEpisodes', {})).items;
+  assert.ok(all.some(item => item.id === '42'));
+  assert.deepEqual(left, all.filter(item => item.id !== '42'));
+});
+test('a poster rating comes from the site\'s card, and from the title\'s page only when it must', async () => {
+  const url = mirror + '/films/fiction/5-x.html', page = fixture('details').replaceAll('42', '5');
+  const card = (rezka, imdb) => `<div class="b-content__bubble"><div class="b-content__bubble_title"><a href="${url}">T</a></div>${rezka ? `<div class="b-content__bubble_rating">Рейтинг: <b>${rezka}</b> (12)</div>` : ''}${imdb ? `<div class="b-content__bubble_rates"><span class="imdb">IMDb: <b>${imdb}</b> (5)</span></div>` : ''}</div>`;
+  const rated = (rezka, imdb) => page.replace('</main>', `${imdb ? `<span class="b-post__info_rates imdb"><span class="bold">${imdb}</span></span>` : ''}${rezka ? `<div class="b-post__rating"><span class="num">${rezka}</span></div>` : ''}</main>`);
+  const ask = async (responses, params = {}) => { const { provider, calls } = setup(responses); return [await provider.dispatch('rating', { id: '5', url, ...params }), calls.map(call => call.url)]; };
+  const quick = '/engine/ajax/quick_content.php', own = '/films/fiction/5-x.html';
+  assert.deepEqual(await ask([card('8,2', '7.5')]), [{ rezka: '8.2', imdb: '7.5' }, [quick]]);
+  assert.deepEqual(await ask([card('8.2')]), [{ rezka: '8.2' }, [quick]]);
+  assert.deepEqual(await ask([card('0', '7.5')]), [{ rezka: '', imdb: '7.5' }, [quick]]);
+  assert.deepEqual(await ask([card(), rated('', '6.9')]), [{ rezka: '', imdb: '6.9' }, [quick, own]]);
+  assert.deepEqual(await ask([card('8.2', '7.5')], { imdb: true }), [{ rezka: '8.2', imdb: '7.5' }, [quick]]);
+
+  // Cards that turn out not to give IMDb's rating are not asked for it again.
+  const { provider, calls } = setup([card('8.2'), rated('8.2', '6.9'), rated('8.2', '6.9')]);
+  for (let i = 0; i < 2; i++) assert.deepEqual(await provider.dispatch('rating', { id: '5', url, imdb: true }), { rezka: '8.2', imdb: '6.9' });
+  assert.deepEqual(calls.map(call => call.url), [quick, own, own]);
+
+  await assert.rejects(ask([card('8.2').replace('5-x', '6-y')]), failCode('UNSUPPORTED_PROTOCOL'));
+  for (const params of [{ id: '6' }, { imdb: 1 }, { url: 'https://attacker.test/films/5-x.html' }]) await assert.rejects(ask([], params), failCode('INVALID_INPUT'));
 });

@@ -23,7 +23,7 @@ export interface Progress { id: string; url?: string; translatorId?: string; pro
 export interface ContinueItem extends Content { progress: Progress }
 export interface SaveProgress extends Omit<Progress, 'position'> { position: number; duration: number; localOnly?: boolean }
 export interface ServiceFailure { code: string; message: string; retryable: boolean }
-export interface Preferences { quality: string; translatorId: string; subtitleId: string; autoNext: boolean; seekStep: number; subtitleSize: 'small' | 'normal' | 'large' | 'largest'; subtitlePosition: 'low' | 'middle' | 'high'; cards: number; clock: boolean; checkUpdates: boolean }
+export interface Preferences { quality: string; translatorId: string; subtitleId: string; autoNext: boolean; seekStep: number; subtitleSize: 'small' | 'normal' | 'large' | 'largest'; subtitlePosition: 'low' | 'middle' | 'high'; cards: number; clock: boolean; posterRatings: boolean; checkUpdates: boolean }
 
 export interface Methods {
   status: { params: Record<string, never>; result: Status }
@@ -38,6 +38,7 @@ export interface Methods {
   details: { params: { url: string; translatorId?: string }; result: Details }
   person: { params: { url: string }; result: PersonDetails }
   partRatings: { params: { parts: { id: string; url: string }[] }; result: { ratings: { id: string; score: string; votes?: string }[] } }
+  rating: { params: { id: string; url: string; imdb?: boolean }; result: { rezka?: string; imdb?: string } }
   trailer: { params: { id: string; url: string }; result: { url: string } }
   comments: { params: { id: string; url: string; page?: number }; result: Page<Comment> }
   streams: { params: { id: string; url: string; translatorId: string; season?: number; episode?: number }; result: PlaybackSource }
