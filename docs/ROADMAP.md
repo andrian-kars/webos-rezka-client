@@ -13,7 +13,7 @@ Each step is one release and is done when it has tests, both languages and a che
 | 4 | Player settings | Medium | Built in 0.6.0, works on the TV except subtitles (check 0.7.2) |
 | 5 | Settings screen | Medium | Built in 0.7.0, works on the TV |
 | 6 | Better search | Medium | Built in 0.8.1, works on the TV with demo data; site check left |
-| 7 | Series schedule and bookmark lists | Medium | |
+| 7 | Series schedule and bookmark lists | Medium | Built in 0.9.0, site and TV check left |
 | 8 | Comments | Medium | |
 | 9 | Releases and updates | Medium | |
 | 10 | Older TVs | Large | |
@@ -46,7 +46,7 @@ Suggestions while typing, and filters by type, genre and year. The site's search
 
 ### 7. Series schedule and bookmark lists
 
-New episodes of bookmarked series in one place, and creating, renaming and deleting bookmark lists.
+New episodes of bookmarked series in one place, and creating, renaming and deleting bookmark lists. The site's home page lists a week of new episodes, so one screen needs only a few requests.
 
 ### 8. Comments
 

@@ -1,6 +1,6 @@
 {
   "id": "io.github.andriankars.rezkaclient",
-  "version": "0.8.1",
+  "version": "0.9.0",
   "vendor": "andrian-kars",
   "type": "web",
   "main": "index.html",

@@ -211,6 +211,38 @@ function createProvider({ transport, progressFile, progress, lookup = dnsLookup 
     const base = listId === undefined ? '/favorites/' : `/favorites/${id(listId)}/`;
     return p.parsePage(await authenticated(listingPath(base, pageNumber(page))), transport.mirror, page);
   }
+  function listName(value) {
+    const name = typeof value === 'string' ? value.replace(/\s+/g, ' ').trim() : '';
+    if (!name || name.length > 60) throw p.fail('INVALID_INPUT', 'Enter a list name of up to 60 characters.');
+    return name;
+  }
+  function existingList(lists, listId) {
+    const list = lists.find(item => item.id === listId);
+    if (!list) throw p.fail('INVALID_INPUT', 'This list no longer exists.');
+    return list;
+  }
+  // Reads the lists, checks that the change still makes sense, makes it, and reads them again to confirm it.
+  // check may return an id when there is nothing to do; confirm returns the id of the changed list.
+  function changeLists(form, check, confirm) {
+    const context = sessionContext();
+    const readLists = async () => {
+      checkSession(context);
+      const lists = p.parseBookmarkLists(await authenticated('/favorites/'));
+      checkSession(context);
+      return lists;
+    };
+    const change = async () => {
+      const before = await readLists();
+      const done = check(before);
+      if (done) return { id: done, lists: before };
+      try { await json('/ajax/favorites/', form); }
+      catch (error) { throw error.code === 'SERVER_REJECTED' ? p.fail('SERVER_REJECTED', 'The site did not accept the change to the list.') : error; }
+      const after = await readLists(), changed = confirm(before, after);
+      if (!changed) throw p.fail('SYNC_FAILED', 'The server did not confirm the list change. Refresh the lists before trying again.');
+      return { id: changed, lists: after };
+    };
+    const pending = mutation.then(change); mutation = pending.catch(() => {}); return pending;
+  }
   async function membership(listId, postId, context) {
     for (let page = 1; page <= MAX_PAGES; page++) {
       checkSession(context);
@@ -402,6 +434,44 @@ function createProvider({ transport, progressFile, progress, lookup = dnsLookup 
         const text = await fetchSubtitle(params.url, lookup);
         checkSession(context);
         return { text };
+      }
+      case 'newEpisodes': {
+        const html = await request('/');
+        const items = p.parseNewEpisodes(html, transport.mirror);
+        // A week has some 500; that many are more than a TV list needs.
+        if (!items.length || !rememberAccount(html)) return { items: items.slice(0, 200) };
+        const context = sessionContext();
+        const mine = new Set((await recent()).map(item => item.id));
+        let more = true;
+        for (let page = 1; more && page <= 3; page++) {
+          checkSession(context);
+          const result = await bookmarks(undefined, page);
+          result.items.forEach(item => mine.add(item.id));
+          more = result.hasMore;
+        }
+        checkSession(context);
+        return { items: items.map(item => mine.has(item.id) ? { ...item, mine: true } : item).filter((item, index) => item.mine || index < 200), ...(more ? { partial: true } : {}) };
+      }
+      case 'createBookmarkList': {
+        const name = listName(params.name);
+        return changeLists({ name, action: 'add_cat' }, lists => {
+          if (lists.some(item => item.name.toLowerCase() === name.toLowerCase())) throw p.fail('INVALID_INPUT', 'You already have a list with this name.');
+        }, (before, after) => after.find(item => !before.some(old => old.id === item.id))?.id);
+      }
+      case 'renameBookmarkList': {
+        const listId = id(params.listId), name = listName(params.name);
+        return changeLists({ name, cat_id: listId, action: 'change_cat_name' }, lists => {
+          const list = existingList(lists, listId);
+          if (lists.some(item => item !== list && item.name.toLowerCase() === name.toLowerCase())) throw p.fail('INVALID_INPUT', 'You already have a list with this name.');
+          return list.name === name ? listId : undefined;
+        }, (before, after) => after.some(item => item.id === listId && item.name !== existingList(before, listId).name) ? listId : undefined);
+      }
+      case 'deleteBookmarkList': {
+        const listId = id(params.listId);
+        return changeLists({ cat_id: listId, action: 'remove_cat' }, lists => {
+          // The list that the user confirmed, not another one that took its place.
+          if (existingList(lists, listId).name !== params.name) throw p.fail('SYNC_FAILED', 'This list has changed. Refresh the lists before trying again.');
+        }, (before, after) => after.some(item => item.id === listId) ? undefined : listId);
       }
       case 'bookmarkLists': return p.parseBookmarkLists(await authenticated('/favorites/'));
       case 'bookmarks': return bookmarks(params.listId, params.page);

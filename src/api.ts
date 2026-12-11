@@ -9,7 +9,7 @@ export class ApiError extends Error {
   constructor(public code: string, message: string, public retryable = false) { super(message); this.name = 'ApiError' }
 }
 
-const writes = new Set(['login', 'logout', 'configure', 'setBookmark', 'setEpisodeWatched', 'saveProgress'])
+const writes = new Set(['login', 'logout', 'configure', 'createBookmarkList', 'renameBookmarkList', 'deleteBookmarkList', 'setBookmark', 'setEpisodeWatched', 'saveProgress'])
 const device = location.protocol === 'file:' || !!window.PalmServiceBridge
 
 export const api = {

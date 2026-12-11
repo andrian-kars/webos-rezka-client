@@ -31,7 +31,7 @@ function createFixtureProvider() {
   const localKey = value => [state.account?.id || 'fixture-user', value.id, value.translatorId || '', value.season || '', value.episode ?? ''].join(':');
   function reset() {
     Object.keys(state).forEach(key => delete state[key]);
-    Object.assign(state, { account: null, mirror: 'https://hdrezka-home.tv', bookmarks: ['100'], watched: {}, failSave: false, saves: [], progress: { '100': { id: '100', url: items[0].url, translatorId: '1', season: 1, episode: 1, position: 25, duration: 120, completed: false } } });
+    Object.assign(state, { account: null, mirror: 'https://hdrezka-home.tv', bookmarks: ['100'], lists: [{ id: '1', name: 'Избранное' }], watched: {}, failSave: false, saves: [], progress: { '100': { id: '100', url: items[0].url, translatorId: '1', season: 1, episode: 1, position: 25, duration: 120, completed: false } } });
     state.localProgress = { [localKey(state.progress['100'])]: { ...state.progress['100'], positionSource: 'local' } };
     state.remoteProgress = { '100': { ...state.progress['100'], position: null, positionSource: 'unavailable' } };
     state.failEpisodeSync = false;
@@ -40,6 +40,7 @@ function createFixtureProvider() {
   const auth = () => { if (!state.account) throw Object.assign(new Error('Login required'), { code: 'AUTH_REQUIRED' }); };
   const status = () => ({ account: state.account, mirror: state.mirror, capabilities: { progress: !!state.account, watched: !!state.account, episodeSync: !!state.account }, warnings: [] });
   const page = rows => ({ items: rows, page: 1, hasMore: false });
+  const bookmarkLists = () => state.lists.map(list => ({ ...list, count: list.id === '1' ? state.bookmarks.length : 0 }));
   async function dispatch(method, params) {
     switch (method) {
       case 'status': return status();
@@ -76,8 +77,19 @@ function createFixtureProvider() {
       case 'streams':
         return { translatorId: params.translatorId, season: params.season, episode: params.episode, variants: [{ id: '360p', label: '360p · тест', height: 360, mime: 'video/mp4', url: '/api/test-video' }, { id: '720p', label: '720p · тест', height: 720, mime: 'video/mp4', url: '/api/test-video?quality=720' }], subtitles: [{ id: 'ru', label: 'Русские', language: 'ru', url: 'https://subtitle.example.test/ru.vtt', format: 'vtt' }, { id: 'en', label: 'English', language: 'en', url: 'https://subtitle.example.test/en.vtt', format: 'vtt' }] };
       case 'subtitle': return { text: `WEBVTT\n\n00:00:00.000 --> 00:01:00.000\n${params.url.endsWith('/en.vtt') ? 'English test subtitles' : 'Русские тестовые субтитры'}\n` };
-      case 'bookmarkLists': auth(); return [{ id: '1', name: 'Избранное', count: state.bookmarks.length }];
-      case 'bookmarks': auth(); return page(items.filter(item => state.bookmarks.includes(item.id)));
+      case 'newEpisodes': {
+        const day = offset => { const date = new Date(); date.setDate(date.getDate() - offset); return [date.getFullYear(), date.getMonth() + 1, date.getDate()].map(value => String(value).padStart(2, '0')).join('-'); };
+        return { items: [
+          { ...items[3], date: day(0), season: 1, episode: 5, voices: ['Тестовая озвучка'] },
+          { ...items[0], date: day(0), season: 1, episode: 2, voices: ['Тестовая озвучка', 'Оригинал'], ...(state.account && state.bookmarks.includes('100') ? { mine: true } : {}) },
+          { ...items[3], date: day(1), season: 1, episode: 3, lastEpisode: 4, voices: [] },
+        ] };
+      }
+      case 'bookmarkLists': auth(); return bookmarkLists();
+      case 'createBookmarkList': auth(); state.lists.push({ id: String(Number(state.lists.at(-1)?.id || 0) + 1), name: params.name }); return { id: state.lists.at(-1).id, lists: bookmarkLists() };
+      case 'renameBookmarkList': auth(); state.lists.find(list => list.id === params.listId).name = params.name; return { id: params.listId, lists: bookmarkLists() };
+      case 'deleteBookmarkList': auth(); state.lists = state.lists.filter(list => list.id !== params.listId); return { id: params.listId, lists: bookmarkLists() };
+      case 'bookmarks': auth(); return page((params.listId || '1') !== '1' ? [] : items.filter(item => state.bookmarks.includes(item.id)));
       case 'setBookmark':
         auth(); state.bookmarks = params.added ? [...new Set([...state.bookmarks, params.id])] : state.bookmarks.filter(id => id !== params.id); return { success: true };
       case 'setEpisodeWatched': {

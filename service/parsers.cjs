@@ -136,6 +136,32 @@ function parseSuggestions(html, mirror) {
   });
   return { items: items.slice(0, 8) };
 }
+const MONTHS = ['января', 'февраля', 'марта', 'апреля', 'мая', 'июня', 'июля', 'августа', 'сентября', 'октября', 'ноября', 'декабря'];
+// The home page's side list of new episodes over the last week. One episode in several voiceovers becomes one item.
+function parseNewEpisodes(html, mirror) {
+  const items = new Map();
+  for (const block of siteDocument(html).querySelectorAll('.b-seriesupdate__block')) {
+    const day = clean(block.querySelector('.b-seriesupdate__block_date')).match(/(\d{1,2}) ([а-я]+) (\d{4})/i);
+    const month = day ? MONTHS.indexOf(day[2].toLowerCase()) + 1 : 0;
+    if (!month) continue;
+    const date = `${day[3]}-${String(month).padStart(2, '0')}-${day[1].padStart(2, '0')}`;
+    for (const node of block.querySelectorAll('.b-seriesupdate__block_list_item')) {
+      const link = node.querySelector('.b-seriesupdate__block_list_link');
+      const title = clean(link), info = node.querySelector('.cell-2');
+      const season = clean(node.querySelector('.season')).match(/(\d+)\s*сезон/i), episode = clean(info).match(/^(\d+)(?:\s*-\s*(\d+))?\s*сери/i);
+      let url;
+      try { url = contentUrl(attr(link, 'href'), mirror, true); } catch { continue; }
+      if (!title || !episode) continue;
+      const id = url.match(/\/(\d+)-[^/]+\.html$/)[1];
+      const key = [date, id, season && season[1], episode[1], episode[2]].join(':');
+      const item = items.get(key) || { id, url, title, type: 'series', date, season: season ? Number(season[1]) : 1, episode: Number(episode[1]), ...(episode[2] ? { lastEpisode: Number(episode[2]) } : {}), voices: [] };
+      const voice = clean(info.querySelector('i')).replace(/^\((.*)\)$/, '$1');
+      if (voice && !item.voices.includes(voice)) item.voices.push(voice);
+      items.set(key, item);
+    }
+  }
+  return [...items.values()];
+}
 function parseCollections(html, mirror, page) {
   const list = siteDocument(html).querySelector('.b-content__collections_list');
   if (!list) throw fail('UNSUPPORTED_PROTOCOL', 'The collections were not recognised.');
@@ -488,7 +514,7 @@ function parseContinue(html, mirror) {
     return { id, url, title: clean(link), poster: mediaUrl(attr(link, 'data-cover_url'), mirror), meta: meta || undefined, type, ...(status ? { status } : {}), progress: { id, url, position: null, completed: node.classList.contains('watched-row'), ...(selection ? { translatorId: selection[1], season: Number(selection[2]), episode: Number(selection[3]) } : episode ? { season: Number(episode[1]), episode: Number(episode[2]) } : {}), ...(numeric(saveId) ? { saveId } : {}) } };
   });
 }
-module.exports = { fail, document, pageSummary, siteDocument, isSignInPage, contentUrl, personUrl, parseAccount, parseAccountName, parsePage, parseCollections, parseSuggestions, parseDetails, parsePerson, parseQuickRating, parseTrailer, parseEpisodes, parseWatched, applyWatched, translatorSelection, parseStreams, subtitleText, parseBookmarkLists, parseContinue };
+module.exports = { fail, document, pageSummary, siteDocument, isSignInPage, contentUrl, personUrl, parseAccount, parseAccountName, parsePage, parseCollections, parseSuggestions, parseNewEpisodes, parseDetails, parsePerson, parseQuickRating, parseTrailer, parseEpisodes, parseWatched, applyWatched, translatorSelection, parseStreams, subtitleText, parseBookmarkLists, parseContinue };
 
 /*
 MIT License — ndenissov/HDRezka

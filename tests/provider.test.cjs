@@ -5,7 +5,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const { createProvider } = require('../service/provider.cjs');
 const { createFixtureProvider } = require('../scripts/fixture-provider.cjs');
-const { parsePage, parseDetails, parseStreams, parseAccount, parseBookmarkLists, parseSuggestions } = require('../service/parsers.cjs');
+const { parsePage, parseDetails, parseStreams, parseAccount, parseBookmarkLists, parseSuggestions, parseNewEpisodes } = require('../service/parsers.cjs');
 const fixture = name => fs.readFileSync(path.join(__dirname, 'fixtures/provider', `${name}.html`), 'utf8');
 const mirror = 'https://rezka.ag';
 const contentUrl = `${mirror}/series/drama/42-fixture.html`;
@@ -350,6 +350,82 @@ test('catalog builds genre and sort paths and rejects anything else', async () =
 });
 
 const favorites = (hasItem = false) => fixture('account').replace('<main id="main">', `<main id="main"><div id="user-favorites-holder"><div class="b-favorites_content__cats_list_item" data-cat_id="7"><a class="b-favorites_content__cats_list_link" href="/favorites/7/"><span class="name">Watch</span><span class="num-holder">(<b class="fb-1">13</b>)</span></a></div></div>${hasItem ? fixture('catalog').match(/<div class="b-content__inline_item"[\s\S]*?<\/div><\/div><\/div>/)[0] : ''}`);
+
+const listsPage = lists => fixture('account').replace('<main id="main">', `<main id="main"><div id="user-favorites-holder">${Object.entries(lists).map(([id, name]) => `<div class="b-favorites_content__cats_list_item" data-cat_id="${id}"><span class="name">${name}</span></div>`).join('')}</div>`);
+test('bookmark lists are created, renamed and deleted as on the site, and read back', async () => {
+  const created = setup([listsPage({ 7: 'Watch' }), { success: true, id: 8, name: 'Later' }, listsPage({ 8: 'Later', 7: 'Watch' })]);
+  assert.deepEqual(await created.provider.dispatch('createBookmarkList', { name: '  Later ' }), { id: '8', lists: [{ id: '7', name: 'Watch' }, { id: '8', name: 'Later' }] });
+  assert.deepEqual(created.calls.map(call => call.url), ['/favorites/', '/ajax/favorites/', '/favorites/']);
+  assert.deepEqual(created.calls[1].form, { name: 'Later', action: 'add_cat' });
+
+  const renamed = setup([listsPage({ 7: 'Watch' }), { success: true }, listsPage({ 7: 'Seen' })]);
+  assert.equal((await renamed.provider.dispatch('renameBookmarkList', { listId: '7', name: 'Seen' })).lists[0].name, 'Seen');
+  assert.deepEqual(renamed.calls[1].form, { name: 'Seen', cat_id: '7', action: 'change_cat_name' });
+
+  const deleted = setup([listsPage({ 7: 'Watch', 8: 'Later' }), { success: true }, listsPage({ 8: 'Later' })]);
+  assert.deepEqual(await deleted.provider.dispatch('deleteBookmarkList', { listId: '7', name: 'Watch' }), { id: '7', lists: [{ id: '8', name: 'Later' }] });
+  assert.deepEqual(deleted.calls[1].form, { cat_id: '7', action: 'remove_cat' });
+});
+test('a bookmark list is not changed when it is not the expected one, and an unconfirmed change is an error', async () => {
+  // Nothing is sent to the site in these cases.
+  for (const [method, params, code] of [
+    ['createBookmarkList', { name: 'watch' }, 'INVALID_INPUT'],
+    ['renameBookmarkList', { listId: '9', name: 'New' }, 'INVALID_INPUT'],
+    ['renameBookmarkList', { listId: '7', name: 'Later' }, 'INVALID_INPUT'],
+    ['deleteBookmarkList', { listId: '9', name: 'Watch' }, 'INVALID_INPUT'],
+    ['deleteBookmarkList', { listId: '7', name: 'Other' }, 'SYNC_FAILED'],
+    ['deleteBookmarkList', { listId: '7' }, 'SYNC_FAILED'],
+  ]) {
+    const { provider, calls } = setup([listsPage({ 7: 'Watch', 8: 'Later' })]);
+    await assert.rejects(provider.dispatch(method, params), failCode(code), method);
+    assert.equal(calls.length, 1);
+  }
+  const same = setup([listsPage({ 7: 'Watch' })]);
+  assert.equal((await same.provider.dispatch('renameBookmarkList', { listId: '7', name: 'Watch' })).id, '7');
+  for (const name of ['', '   ', 'x'.repeat(61), 5]) {
+    const { provider, calls } = setup([]);
+    await assert.rejects(async () => provider.dispatch('createBookmarkList', { name }), failCode('INVALID_INPUT'));
+    assert.equal(calls.length, 0);
+  }
+  for (const [method, params] of [['createBookmarkList', { name: 'New' }], ['renameBookmarkList', { listId: '7', name: 'New' }], ['deleteBookmarkList', { listId: '7', name: 'Watch' }]]) {
+    const page = listsPage({ 7: 'Watch' });
+    await assert.rejects(setup([page, { success: true }, page]).provider.dispatch(method, params), failCode('SYNC_FAILED'), method);
+    await assert.rejects(setup([page, { success: false, message: 'no' }]).provider.dispatch(method, params), failCode('SERVER_REJECTED'), method);
+    await assert.rejects(setup([fixture('catalog')]).provider.dispatch(method, params), failCode('AUTH_REQUIRED'), method);
+  }
+});
+
+const updateRow = (href, title, episode, voice, season = '(2 сезон)') => `<li class="b-seriesupdate__block_list_item"><div class="cell cell-1"><a class="b-seriesupdate__block_list_link" href="${href}">${title}</a> <span class="season">${season}</span></div> <span class="cell cell-2">${episode} ${voice ? `<i>${voice}</i>` : ''}</span></li>`;
+const updateBlock = (date, rows) => `<div class="b-seriesupdate__block"><div class="b-seriesupdate__block_date">${date}</div><ul class="b-seriesupdate__block_list">${rows.join('')}</ul></div>`;
+const updatesPage = (name = 'account') => fixture(name).replace('</main>', updateBlock('Сегодня <small>(10 декабря 2026)</small>', [
+  updateRow('/series/drama/42-fixture.html', 'Example', '6 серия', '(Coldfilm)'), updateRow('/series/drama/42-fixture.html', 'Example', '6 серия', '<span>HDrezka Studio (18+)</span>'),
+  updateRow('/animation/fantasy/9-x.html', 'Other', '79-80 серия', ''), updateRow('https://evil.example/series/8-x.html', 'Evil', '1 серия', ''), updateRow('/series/7-x.html', 'Odd', 'скоро', ''),
+]) + updateBlock('8 мая 2026 <div class="act" data-text-expand="развернуть">развернуть</div>', [updateRow('/cartoons/5-x.html', 'Cartoon', '3 серия', '(Дубляж)', '')]) + updateBlock('когда-то', [updateRow('/series/4-x.html', 'Undated', '1 серия', '')]) + '</main>');
+test('new episodes are read from the home page and joined by voiceover', () => {
+  assert.deepEqual(parseNewEpisodes(updatesPage(), mirror).map(({ url, type, ...item }) => item), [
+    { id: '42', title: 'Example', date: '2026-12-10', season: 2, episode: 6, voices: ['Coldfilm', 'HDrezka Studio (18+)'] },
+    { id: '9', title: 'Other', date: '2026-12-10', season: 2, episode: 79, lastEpisode: 80, voices: [] },
+    { id: '5', title: 'Cartoon', date: '2026-05-08', season: 1, episode: 3, voices: ['Дубляж'] },
+  ]);
+  assert.deepEqual(parseNewEpisodes(fixture('account'), mirror), []);
+});
+test('new episodes mark series from bookmarks and Continue watching, with few requests', async () => {
+  const continueHtml = fixture('account').replace('</main>', '<div id="videosaves-list"><div class="b-videosaves__list_item" id="videosave-1"><div class="td title"><a href="/cartoons/5-x.html">Cartoon</a></div><div class="td info">1 сезон 2 серия</div></div></div></main>');
+  const member = setup([updatesPage(), continueHtml, favorites(true)]);
+  const result = await member.provider.dispatch('newEpisodes', {});
+  assert.deepEqual(result.items.filter(item => item.mine).map(item => item.id), ['42', '5']);
+  assert.equal(result.partial, undefined);
+  assert.deepEqual(member.calls.map(call => call.url), ['/', '/continue/', '/favorites/']);
+
+  const many = favorites(true).replace('</main>', '<div class="b-navigation"><a href="/favorites/page/9/">9</a></div></main>');
+  const busy = setup([updatesPage(), continueHtml, many, many, many]);
+  assert.equal((await busy.provider.dispatch('newEpisodes', {})).partial, true);
+
+  const guest = setup([updatesPage('catalog')]);
+  assert.equal((await guest.provider.dispatch('newEpisodes', {})).items.length, 3);
+  assert.equal(guest.calls.length, 1);
+  assert.deepEqual(await setup([fixture('catalog')]).provider.dispatch('newEpisodes', {}), { items: [] });
+});
 
 test('bookmarks require authenticated server HTML and parse existing list ids', async () => {
   const { provider } = setup([favorites()]);

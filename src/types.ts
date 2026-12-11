@@ -16,6 +16,7 @@ export interface Details extends Content { description: string; translators: Tra
 export interface StreamVariant { id: string; label: string; url: string; height?: number; mime?: string; hdr?: string; audio?: string }
 export interface Subtitle { id: string; label: string; language?: string; url: string; format?: string }
 export interface PlaybackSource { variants: StreamVariant[]; subtitles: Subtitle[]; translatorId: string; season?: number; episode?: number }
+export interface EpisodeUpdate extends Content { date: string; season: number; episode: number; lastEpisode?: number; voices: string[]; mine?: boolean }
 export interface BookmarkList { id: string; name: string; count?: number }
 export interface Progress { id: string; url?: string; translatorId?: string; providerTranslatorId?: string; season?: number; episode?: number; position: number | null; duration?: number; completed: boolean; updatedAt?: string; saveId?: string; positionSource?: 'local' | 'unavailable' }
 export interface ContinueItem extends Content { progress: Progress }
@@ -39,6 +40,10 @@ export interface Methods {
   trailer: { params: { id: string; url: string }; result: { url: string } }
   streams: { params: { id: string; url: string; translatorId: string; season?: number; episode?: number }; result: PlaybackSource }
   subtitle: { params: { url: string }; result: { text: string } }
+  newEpisodes: { params: Record<string, never>; result: { items: EpisodeUpdate[]; partial?: boolean } }
+  createBookmarkList: { params: { name: string }; result: { id: string; lists: BookmarkList[] } }
+  renameBookmarkList: { params: { listId: string; name: string }; result: { id: string; lists: BookmarkList[] } }
+  deleteBookmarkList: { params: { listId: string; name: string }; result: { id: string; lists: BookmarkList[] } }
   bookmarkLists: { params: Record<string, never>; result: BookmarkList[] }
   bookmarks: { params: { listId?: string; page?: number }; result: Page }
   setBookmark: { params: { id: string; listId: string; added: boolean }; result: { success: true } }

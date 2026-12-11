@@ -16,9 +16,9 @@ import TvSelect from './components/TvSelect.vue';
 import AppIcon from './components/AppIcon.vue';
 import genreData from './genres.json';
 import { language, languages, serviceText, setLanguage, siteText, t } from './i18n';
-import type { BookmarkList, CatalogSort, Content, ContinueItem, Details, Episode, Methods, Page, PersonDetails, PersonSummary, PlaybackSource, Preferences, SaveProgress, Status } from './types';
+import type { BookmarkList, CatalogSort, Content, ContinueItem, Details, Episode, EpisodeUpdate, Methods, Page, PersonDetails, PersonSummary, PlaybackSource, Preferences, SaveProgress, Status } from './types';
 
-type Route = { name: 'home' | 'search' | 'catalog' | 'collections' | 'details' | 'person' | 'bookmarks' | 'settings' | 'profile'; title: string; category?: string; collection?: string; genre?: string; sort?: CatalogSort; year?: number; url?: string };
+type Route = { name: 'home' | 'search' | 'catalog' | 'collections' | 'updates' | 'details' | 'person' | 'bookmarks' | 'settings' | 'profile'; title: string; category?: string; collection?: string; genre?: string; sort?: CatalogSort; year?: number; url?: string };
 type Shelf = { id: 'continue' | 'bookmarks' | 'new' | 'popular' | 'watching' | 'soon'; title: string; subtitle: string; items: (Content | ContinueItem)[]; loading: boolean; error: string };
 type RouteSnapshot = { focus: string; scroll: number; rows: number[]; detail?: { summary?: Content; season: number; episode?: number; scheduleSeason?: number; scheduleExpanded: boolean; partsExpanded: boolean } };
 const route = ref<Route>({ name: 'home', title: 'Home' });
@@ -97,6 +97,21 @@ const searchFacets = computed(() => route.value.name !== 'search' ? [] : facetNa
 const lists = ref<BookmarkList[]>([]);
 const selectedList = ref('');
 const listsError = ref('');
+const currentList = computed(() => lists.value.find(list => list.id === selectedList.value));
+const listName = ref('');
+const updates = ref<EpisodeUpdate[]>();
+let updatesAt = 0;
+const updatesPartial = ref(false);
+const updatesScope = ref<'mine' | 'all'>('mine');
+const shownUpdates = computed(() => (updates.value || []).filter(item => !status.value?.account || updatesScope.value === 'all' || item.mine).slice(0, 200));
+const updateDays = computed(() => {
+  const today = new Date(), yesterday = new Date(today); yesterday.setDate(today.getDate() - 1);
+  const local = (value: Date) => [value.getFullYear(), value.getMonth() + 1, value.getDate()].map(part => String(part).padStart(2, '0')).join('-');
+  return [...new Set(shownUpdates.value.map(item => item.date))].map(date => {
+    const full = new Intl.DateTimeFormat(language.value, { weekday: 'long', day: 'numeric', month: 'long' }).format(new Date(`${date}T12:00:00`));
+    return { date, label: date === local(today) ? t('Today') : date === local(yesterday) ? t('Yesterday') : full.charAt(0).toUpperCase() + full.slice(1), items: shownUpdates.value.filter(item => item.date === date) };
+  });
+});
 const details = ref<Details>();
 const person = ref<PersonDetails>();
 const detailSummary = ref<Content>();
@@ -178,7 +193,7 @@ const watchedNote = ref('');
 let watchedRefreshVersion = 0;
 const watchedError = computed(() => [...watchedFailures.values()].map(item => item.error).join(' · '));
 const watchedKey = (value: WatchedChange) => `${value.url}:${value.season}:${value.episode}`;
-const modal = ref<'bookmark' | 'logout' | 'unsent' | null>(null);
+const modal = ref<'bookmark' | 'list-new' | 'list-rename' | 'list-delete' | 'logout' | 'unsent' | null>(null);
 const modalBusy = ref(false);
 const modalError = ref('');
 let modalToken = 0;
@@ -307,7 +322,7 @@ async function applyStatus(value: Status) {
     const publicOrigin = status.value?.mirror === value.mirror && route.value.name === 'profile' ? [...history].reverse().find(item => item.name !== 'profile' && item.name !== 'bookmarks') : undefined;
     cache.clear(); snapshots.clear(); history.length = 0;
     if (publicOrigin) history.push(publicOrigin);
-    cards.value = []; lists.value = []; selectedList.value = ''; details.value = undefined; person.value = undefined; detailSummary.value = undefined; requestedContinue = undefined;
+    cards.value = []; lists.value = []; selectedList.value = ''; updates.value = undefined; updatesScope.value = 'mine'; details.value = undefined; person.value = undefined; detailSummary.value = undefined; requestedContinue = undefined;
     translator.value = ''; selectedSeason.value = 1; selectedEpisode.value = undefined; selectedScheduleSeason.value = undefined; scheduleExpanded.value = false; partsExpanded.value = false;
     partRatingPending.clear(); partRatingAttempted.clear();
     query.value = ''; searchedQuery.value = ''; suggestions.value = []; page.value = 1; hasMore.value = false; loadMoreFailed.value = false;
@@ -380,7 +395,7 @@ async function restoreFocus() {
 }
 function focusContent() {
   // A catalog opens on its titles; its filters are one step up.
-  const first = route.value.name === 'catalog' ? scroller.value?.querySelector<HTMLElement>('.error-box button,.poster-grid .poster-card') : null;
+  const first = route.value.name === 'updates' ? scroller.value?.querySelector<HTMLElement>('.error-box button,.update-row') : route.value.name === 'catalog' ? scroller.value?.querySelector<HTMLElement>('.error-box button,.poster-grid .poster-card') : null;
   if (first) first.focus({ preventScroll: true }); else focusFirst(scroller.value || document);
 }
 async function filterCatalog(change: { genre?: string; sort?: CatalogSort; year?: number }) {
@@ -433,6 +448,13 @@ async function loadRoute(restoreAtStart = false) {
     await loadDetails(version, undefined, !!saved);
   }
   else if (route.value.name === 'person') { if (restoreAtStart) restoredTarget = await restoreFocus(); await loadPerson(version); }
+  else if (route.value.name === 'updates') {
+    // One load reads several pages of the site, so it is kept for a while.
+    const fresh = updates.value && Date.now() - updatesAt < 600000;
+    if (!fresh) updates.value = undefined;
+    if (restoreAtStart) restoredTarget = await restoreFocus();
+    if (!fresh) await loadUpdates(version);
+  }
   else if (route.value.name === 'catalog' || route.value.name === 'collections' || route.value.name === 'bookmarks') {
     const cached = cache.get(routeKey(route.value));
     cards.value = cached?.items || []; page.value = cached?.page || 1; hasMore.value = cached?.hasMore || false;
@@ -470,6 +492,17 @@ async function refreshAccount(version = requestVersion) {
   } catch (error) { if (owner === accountVersion && version === requestVersion && !screenController.signal.aborted) accountError.value = message(error); }
   finally { if (version === requestVersion) accountLoading.value = false; }
 }
+async function loadUpdates(version = requestVersion) {
+  loading.value = true; screenError.value = '';
+  try {
+    const result = await api.call('newEpisodes', {}, { signal: screenController.signal });
+    if (version !== requestVersion) return;
+    updates.value = result.items; updatesPartial.value = !!result.partial; updatesAt = Date.now();
+  } catch (error) { if (version === requestVersion && !screenController.signal.aborted) screenError.value = message(error); }
+  finally { if (version === requestVersion) loading.value = false; }
+}
+async function retryUpdates() { await loadUpdates(beginRequest()); await nextTick(); if (document.activeElement === document.body) focusContent(); }
+function openUpdate(item: EpisodeUpdate) { void openContent({ id: item.id, url: item.url, title: item.title, type: 'series', progress: { id: item.id, url: item.url, season: item.season, episode: item.episode, position: null, completed: false } }); }
 async function loadShelf(shelf: Shelf, version = requestVersion) {
   const shelfRequest = (shelfRequests.get(shelf.id) || 0) + 1;
   shelfRequests.set(shelf.id, shelfRequest);
@@ -799,7 +832,38 @@ async function openModal(value: typeof modal.value) {
   if (token !== modalToken) return;
   await nextTick(); focusFirst(document.querySelector('.modal-backdrop') || document);
 }
-async function closeModal() { modalToken++; modal.value = null; await nextTick(); modalOrigin?.focus({ preventScroll: true }); }
+async function closeModal() { modalToken++; modal.value = null; await nextTick(); if (modalOrigin && !modalOrigin.isConnected) focusContent(); else modalOrigin?.focus({ preventScroll: true }); }
+function editList(value: 'list-new' | 'list-rename' | 'list-delete') { listName.value = value === 'list-rename' ? currentList.value?.name || '' : ''; newListForTitle = false; void openModal(value); }
+let newListForTitle = false;
+// From the dialog that adds a title to a list, and back to it.
+async function switchModal(value: 'bookmark' | 'list-new') { modal.value = value; newListForTitle = value === 'list-new'; listName.value = ''; modalError.value = ''; await nextTick(); focusFirst(document.querySelector('.modal-backdrop') || document); }
+async function saveList() {
+  const kind = modal.value, list = currentList.value, name = listName.value.trim();
+  if (modalBusy.value || kind !== 'list-delete' && !name || kind !== 'list-new' && !list) return;
+  modalBusy.value = true; modalError.value = '';
+  const token = modalToken, version = accountVersion;
+  try {
+    const result = kind === 'list-new' ? await api.call('createBookmarkList', { name }) : kind === 'list-rename' ? await api.call('renameBookmarkList', { listId: list!.id, name }) : await api.call('deleteBookmarkList', { listId: list!.id, name: list!.name });
+    if (version !== accountVersion) return;
+    lists.value = result.lists; listsError.value = '';
+    if (kind !== 'list-rename') selectedList.value = kind === 'list-new' ? result.id : '';
+    if (kind === 'list-delete') forgetBookmarks(true);
+    if (token !== modalToken) return;
+    if (newListForTitle) { modalBusy.value = false; await switchModal('bookmark'); return; }
+    await closeModal();
+    if (route.value.name === 'bookmarks' && kind !== 'list-rename') await loadCards(false, beginRequest());
+  } catch (error) { if (version === accountVersion && token === modalToken) modalError.value = message(error); }
+  finally { if (version === accountVersion) modalBusy.value = false; }
+}
+/** Bookmarks changed on the site, so everything kept about them is out of date. */
+function forgetBookmarks(membership = false) {
+  for (const key of cache.keys()) if (key.startsWith('bookmarks:')) cache.delete(key);
+  for (const key of snapshots.keys()) if (key.startsWith('bookmarks:')) snapshots.delete(key);
+  updates.value = undefined;
+  const shelf = shelves.find(item => item.id === 'bookmarks')!;
+  if (route.value.name === 'home') void loadShelf(shelf); else shelf.items = [];
+  if (membership) { confirmedBookmarks.clear(); bookmarksComplete.value = false; }
+}
 async function setBookmark(added: boolean) {
   if (!details.value || !selectedList.value) return;
   modalBusy.value = true; modalError.value = '';
@@ -809,11 +873,7 @@ async function setBookmark(added: boolean) {
   try {
     await api.call('setBookmark', { id: details.value.id, listId: selectedList.value, added });
     if (version !== accountVersion) return;
-    for (const key of cache.keys()) if (key.startsWith('bookmarks:')) cache.delete(key);
-    for (const key of snapshots.keys()) if (key.startsWith('bookmarks:')) snapshots.delete(key);
-    const shelf = shelves.find(item => item.id === 'bookmarks');
-    if (shelf && route.value.name === 'home') void loadShelf(shelf);
-    else if (shelf) shelf.items = [];
+    forgetBookmarks();
     if (route.value.name === 'bookmarks') void loadCards(false, beginRequest());
     if (added) confirmedBookmarks.add(detailId); else { confirmedBookmarks.delete(detailId); bookmarksComplete.value = false; }
     if (details.value?.id === detailId) detailBookmarked.value = added ? true : undefined;
@@ -867,6 +927,7 @@ onBeforeUnmount(() => {
       <button data-nav-id="nav-home" :class="{ active: route.name === 'home' }" @click="navigate({ name: 'home', title: 'Home' })"><AppIcon name="home" />{{ t('Home') }}</button>
       <button data-nav-id="nav-search" :class="{ active: route.name === 'search' }" @click="navigate({ name: 'search', title: 'Search' })"><AppIcon name="search" />{{ t('Search') }}</button>
       <button v-if="status?.account" data-nav-id="nav-bookmarks" :class="{ active: route.name === 'bookmarks' }" @click="navigate({ name: 'bookmarks', title: 'My bookmarks' })"><AppIcon name="bookmark" />{{ t('Bookmarks') }}</button>
+      <button data-nav-id="nav-updates" :class="{ active: route.name === 'updates' }" @click="navigate({ name: 'updates', title: 'New episodes' })"><AppIcon name="calendar" />{{ t('New episodes') }}</button>
       <span class="nav-label">{{ t('CATALOG') }}</span>
       <button v-for="category in categories" :key="category.id" :data-nav-id="`nav-${category.id}`" :class="{ active: route.category === category.id }" @click="navigate({ name: 'catalog', title: category.label, category: category.id })"><AppIcon :name="category.icon" />{{ t(category.label) }}</button>
       <button data-nav-id="nav-collections" :class="{ active: route.name === 'collections' || !!route.collection }" @click="navigate({ name: 'collections', title: 'Collections' })"><AppIcon name="collections" />{{ t('Collections') }}</button>
@@ -884,10 +945,20 @@ onBeforeUnmount(() => {
           <section v-if="suggestions.length" class="search-suggestions" role="region" :aria-label="t('Suggestions')"><button v-for="(item, index) in suggestions" :key="item.id" class="search-suggestion" :data-nav-id="`suggest-${item.id}`" type="button" @click="openSuggestion(item)" @keydown.up="index === 0 && focusSearchElement($event, '[data-nav-id=search-submit]')"><span class="search-suggestion-title">{{ item.title }}</span><span class="search-suggestion-meta">{{ [facets.category.of(item) && facets.category.name(facets.category.of(item)), item.meta].filter(Boolean).join(' · ') }}</span><span v-if="item.rating" class="search-suggestion-rating">{{ item.rating }}</span></button></section>
           <section v-if="searchHistory.length && !suggestions.length" class="search-history" role="region" :aria-label="t('Recent searches')"><div class="search-history-heading"><span>{{ t('Recent searches') }}</span><button class="quiet" data-nav-id="search-clear" type="button" @click="clearSearchHistory" @keydown.up="focusSearchElement($event, '[data-nav-id=search-submit]')" @keydown.left="focusSearchElement($event, '.search-history-query:last-child')" @keydown.down="focusSearchElement($event, belowHistory)">{{ t('Clear') }}</button></div><div class="search-history-items"><button v-for="item in searchHistory" :key="item" class="search-history-query" type="button" @click="repeatSearch(item)" @keydown="navigateSearchHistory">{{ item }}</button></div></section>
           <div v-if="searchFacets.length" class="bookmarks-toolbar catalog-toolbar search-filters" @keydown.up="leaveSearchFilters"><TvSelect v-for="facet in searchFacets" :key="facet.name" :label="facet.label" :model-value="searchFilters[facet.name]" :options="facet.options" @change="filterSearch(facet.name, String($event))" /></div></template>
-        <div v-if="route.name === 'bookmarks'" class="bookmarks-toolbar"><TvSelect :label="t('Account list')" :model-value="selectedList" :options="[{ value: '', label: t('All bookmarks') }, ...lists.map(list => ({ value: list.id, label: `${list.name}${list.count === undefined ? '' : ` (${list.count})`}` }))]" @update:model-value="selectedList = String($event)" @change="loadCards(false, beginRequest())" /><p v-if="listsError" class="error-text" role="alert">{{ listsError }}</p></div>
+        <div v-if="route.name === 'bookmarks'" class="bookmarks-toolbar bookmarks-lists"><TvSelect :label="t('Account list')" :model-value="selectedList" :options="[{ value: '', label: t('All bookmarks') }, ...lists.map(list => ({ value: list.id, label: `${list.name}${list.count === undefined ? '' : ` (${list.count})`}` }))]" @update:model-value="selectedList = String($event)" @change="loadCards(false, beginRequest())" /><button type="button" data-nav-id="list-new" @click="editList('list-new')">{{ t('New list') }}</button><template v-if="currentList"><button type="button" data-nav-id="list-rename" @click="editList('list-rename')">{{ t('Rename') }}</button><button type="button" data-nav-id="list-delete" @click="editList('list-delete')">{{ t('Delete list') }}</button></template><p v-if="listsError" class="error-text" role="alert">{{ listsError }}</p></div>
         <div v-if="route.name === 'catalog'" class="bookmarks-toolbar catalog-toolbar"><TvSelect v-if="!route.collection" :label="t('Genre')" :model-value="route.genre || ''" :options="catalogGenres" @change="filterCatalog({ genre: String($event) })" /><TvSelect :label="t('Sort by')" :model-value="route.sort || 'new'" :options="catalogSorts" @change="filterCatalog({ sort: $event as CatalogSort })" /><TvSelect v-if="route.sort === 'best'" :label="t('Year')" :model-value="route.year || 0" :options="catalogYears" @change="filterCatalog({ year: Number($event) || undefined })" /></div>
         <p v-if="cards.length >= 200" class="muted">{{ t(route.name === 'search' ? 'Showing the first 200 results. Refine your search.' : 'Showing the first 200 items.') }}</p>
         <SkeletonView v-if="loading && !cards.length" kind="grid" :count="preferences.cards * 2" /><div v-if="screenError && !cards.length" class="error-box" role="alert"><p>{{ screenError }}</p><button @click="retryCards">{{ t('Retry') }}</button></div><p v-if="!shownCards.length && !loading && !screenError && (route.name !== 'search' || searchedQuery)" class="empty-message" role="status">{{ t('Nothing found') }}</p><div class="poster-grid" :aria-busy="loading"><PosterCard v-for="item in shownCards" :key="item.id" :item="item" :context="route.name" @select="openContent" /></div><SkeletonView v-if="loading && cards.length" kind="grid" :count="preferences.cards" /><div v-if="screenError && cards.length" class="pagination-error" role="alert"><span>{{ screenError }}</span><button @click="retryCards">{{ t('Retry') }}</button></div><button v-if="filtering && hasMore && !screenError" class="quiet search-more" data-nav-id="search-more" type="button" @click="loadCards(true)">{{ t('Look through more results') }}</button><span v-if="loading" class="sr-only" role="status">{{ t(cards.length ? 'Loading more…' : 'Loading results…') }}</span>
+      </template>
+      <template v-else-if="route.name === 'updates'">
+        <div v-if="status?.account" class="bookmarks-toolbar"><TvSelect :label="t('Show')" :model-value="updatesScope" :options="[{ value: 'mine', label: t('My series') }, { value: 'all', label: t('All series') }]" @change="updatesScope = $event as 'mine' | 'all'" /></div>
+        <SkeletonView v-if="loading && !updates" kind="list" /><span v-if="loading" class="sr-only" role="status">{{ t('Loading results…') }}</span>
+        <div v-if="screenError" class="error-box" role="alert"><p>{{ screenError }}</p><button @click="retryUpdates">{{ t('Retry') }}</button></div>
+        <template v-if="updates">
+          <p v-if="!shownUpdates.length" class="empty-message" role="status">{{ t(status?.account && updatesScope === 'mine' ? 'No new episodes of your series in the last week. Your series are those in your bookmarks and in Continue watching.' : 'Nothing here yet') }}</p>
+          <p v-if="updatesPartial && status?.account && updatesScope === 'mine'" class="muted">{{ t('You have many bookmarks, so only the first ones were checked.') }}</p>
+          <section v-for="day in updateDays" :key="day.date" class="update-day" :aria-label="day.label"><h2>{{ day.label }}</h2><div class="update-list"><button v-for="item in day.items" :key="`${item.id}-${item.season}-${item.episode}`" class="update-row" type="button" :data-nav-id="`update-${item.date}-${item.id}-${item.season}-${item.episode}`" @click="openUpdate(item)"><span class="update-title"><AppIcon v-if="item.mine && updatesScope === 'all'" name="bookmark" />{{ item.title }}</span><span class="update-episode">{{ t('Season {season} · Episode {episode}', { season: item.season, episode: item.lastEpisode ? `${item.episode}–${item.lastEpisode}` : item.episode }) }}</span><span class="update-voices">{{ item.voices.join(', ') }}</span></button></div></section>
+        </template>
       </template>
       <template v-else-if="route.name === 'details'">
         <SkeletonView v-if="loading && !details" kind="details" />
@@ -958,6 +1029,6 @@ onBeforeUnmount(() => {
     </main>
   </div>
   <div v-if="trailerOpen" class="modal-backdrop trailer-backdrop" data-focus-scope><section class="trailer-dialog" role="dialog" aria-modal="true" :aria-label="t('Trailer · {title}', { title: details?.title || route.title })"><header><div><p class="eyebrow">{{ t('TRAILER') }}</p><h2>{{ t('Trailer · {title}', { title: details?.title || route.title }) }}</h2></div><button data-autofocus data-nav-id="trailer-close" type="button" :aria-label="t('Close trailer')" @click="closeTrailer"><AppIcon name="close" /></button></header><div class="trailer-frame"><iframe v-if="trailerUrl && trailerStarted" :src="trailerUrl" :title="t('Trailer · {title}', { title: details?.title || route.title })" tabindex="-1" allow="autoplay; encrypted-media; picture-in-picture" allowfullscreen /><div v-else-if="trailerUrl" class="trailer-ready"><button data-nav-id="trailer-start" class="primary" type="button" @click="startTrailer"><AppIcon name="play" />{{ t('Play trailer') }}</button></div><div v-else-if="trailerLoading" class="trailer-loading" role="status"><span class="skeleton-block" /><p>{{ t('Loading trailer') }}</p></div><div v-else class="trailer-error" role="alert"><p>{{ trailerError || t('The trailer is unavailable right now.') }}</p></div></div></section></div>
-  <div v-if="modal" class="modal-backdrop" data-focus-scope><section class="dialog" role="dialog" aria-modal="true" aria-labelledby="modal-title"><template v-if="modal === 'bookmark'"><p class="eyebrow">{{ t('ACCOUNT LISTS') }}</p><h2 id="modal-title">{{ t('My bookmarks') }}</h2><TvSelect :label="t('Choose a list')" :model-value="selectedList" :disabled="modalBusy" :options="lists.map(list => ({ value: list.id, label: list.name }))" @update:model-value="selectedList = String($event)" /><p v-if="listsError" class="error-text">{{ listsError }}</p><p v-if="!lists.length && !listsError" class="muted">{{ t('You have no bookmark lists yet. Create one on the HDRezka website, then add titles here.') }}</p><div class="actions"><button class="primary" :disabled="modalBusy || !selectedList" @click="setBookmark(true)">{{ t('Add') }}</button><button :disabled="modalBusy || !selectedList" @click="setBookmark(false)">{{ t('Remove from list') }}</button><button :disabled="modalBusy" @click="closeModal">{{ t('Close') }}</button></div></template><template v-else-if="modal === 'logout'"><h2 id="modal-title">{{ t('Sign out of your account?') }}</h2><p class="muted">{{ t('Your bookmarks and watch history will be available after you sign in again.') }}</p><div class="actions"><button class="primary" :disabled="modalBusy" @click="closeModal">{{ t('Stay') }}</button><button :disabled="modalBusy" @click="logout">{{ t('Sign out') }}</button></div></template><template v-else><p class="eyebrow">{{ t('UNSAVED PROGRESS') }}</p><h2 id="modal-title">{{ t('Choose the current position') }}</h2><p>{{ t('Items left on this device: {n}. They have not been written to local storage yet.', { n: sync.count }) }}</p><p class="muted">{{ t('Sending again also updates the selected episode on HDRezka. If you have since watched on another device, keep its newer episode and delete this queue.') }}</p><p v-if="sync.error" class="error-text">{{ sync.error }}</p><div class="actions"><button class="primary" @click="retrySaves(); closeModal()">{{ t('Save again') }}</button><button @click="discardSaves">{{ t('Delete the queue only') }}</button><button @click="closeModal">{{ t('Decide later') }}</button></div></template><p v-if="modalError" class="error-text" role="alert">{{ modalError }}</p><p v-if="modalBusy" role="status">{{ t('Working…') }}</p></section></div>
+  <div v-if="modal" class="modal-backdrop" data-focus-scope><section class="dialog" role="dialog" aria-modal="true" aria-labelledby="modal-title"><template v-if="modal === 'bookmark'"><p class="eyebrow">{{ t('ACCOUNT LISTS') }}</p><h2 id="modal-title">{{ t('My bookmarks') }}</h2><TvSelect :label="t('Choose a list')" :model-value="selectedList" :disabled="modalBusy" :options="lists.map(list => ({ value: list.id, label: list.name }))" @update:model-value="selectedList = String($event)" /><p v-if="listsError" class="error-text">{{ listsError }}</p><p v-if="!lists.length && !listsError" class="muted">{{ t('You have no bookmark lists yet. Create one to add titles to it.') }}</p><div class="actions"><button class="primary" :disabled="modalBusy || !selectedList" @click="setBookmark(true)">{{ t('Add') }}</button><button :disabled="modalBusy || !selectedList" @click="setBookmark(false)">{{ t('Remove from list') }}</button><button :disabled="modalBusy" @click="switchModal('list-new')">{{ t('New list') }}</button><button :disabled="modalBusy" @click="closeModal">{{ t('Close') }}</button></div></template><template v-else-if="modal === 'list-new' || modal === 'list-rename'"><h2 id="modal-title">{{ t(modal === 'list-new' ? 'New list' : 'Rename the list') }}</h2><form class="list-form" @submit.prevent="saveList"><label>{{ t('List name') }}<input v-model="listName" data-autofocus maxlength="60" autocomplete="off" :disabled="modalBusy" /></label><div class="actions"><button class="primary" type="submit" :disabled="modalBusy || !listName.trim()">{{ t(modal === 'list-new' ? 'Create' : 'Save') }}</button><button type="button" :disabled="modalBusy" @click="newListForTitle ? switchModal('bookmark') : closeModal()">{{ t('Cancel') }}</button></div></form></template><template v-else-if="modal === 'list-delete'"><h2 id="modal-title">{{ t('Delete the list “{name}”?', { name: currentList?.name || '' }) }}</h2><p class="muted">{{ currentList?.count ? t('The list and its bookmarks ({n}) will be deleted from your HDRezka account. This cannot be undone.', { n: currentList.count }) : t('The list will be deleted from your HDRezka account. This cannot be undone.') }}</p><div class="actions"><button class="primary" :disabled="modalBusy" @click="closeModal">{{ t('Keep the list') }}</button><button :disabled="modalBusy" @click="saveList">{{ t('Delete list') }}</button></div></template><template v-else-if="modal === 'logout'"><h2 id="modal-title">{{ t('Sign out of your account?') }}</h2><p class="muted">{{ t('Your bookmarks and watch history will be available after you sign in again.') }}</p><div class="actions"><button class="primary" :disabled="modalBusy" @click="closeModal">{{ t('Stay') }}</button><button :disabled="modalBusy" @click="logout">{{ t('Sign out') }}</button></div></template><template v-else><p class="eyebrow">{{ t('UNSAVED PROGRESS') }}</p><h2 id="modal-title">{{ t('Choose the current position') }}</h2><p>{{ t('Items left on this device: {n}. They have not been written to local storage yet.', { n: sync.count }) }}</p><p class="muted">{{ t('Sending again also updates the selected episode on HDRezka. If you have since watched on another device, keep its newer episode and delete this queue.') }}</p><p v-if="sync.error" class="error-text">{{ sync.error }}</p><div class="actions"><button class="primary" @click="retrySaves(); closeModal()">{{ t('Save again') }}</button><button @click="discardSaves">{{ t('Delete the queue only') }}</button><button @click="closeModal">{{ t('Decide later') }}</button></div></template><p v-if="modalError" class="error-text" role="alert">{{ modalError }}</p><p v-if="modalBusy" role="status">{{ t('Working…') }}</p></section></div>
   <VideoPlayer v-if="playerOpen && details" ref="playerRef" :details="details" :translator-id="translator" :episode="chosenEpisode" :prepared-source="playbackSource" :preferences="preferences" :sync-status="sync.status" :sync-error="sync.error" :episode-sync-error="episodeSyncError" :episode-retry-blocked="sync.count > 0" :pending-positions="pendingPositions" :progress-supported="!!status?.account && status.capabilities.progress === true" :watched-supported="!!status?.account && status.capabilities.watched === true" :watched-busy="watchedPending.size > 0" :watched-error="watchedError" :watched-note="watchedNote" @close="closePlayer" @selection="updatePlaybackSelection" @save="saveProgress" @preferences="updatePreferences" @retry-save="retrySaves" @retry-episode-sync="retryEpisodeSync" @watched="setEpisodeWatched" @retry-watched="retryWatched" />
 </template>

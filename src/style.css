@@ -198,6 +198,12 @@ button:focus-visible,input:focus-visible,summary:focus-visible,[tabindex]:focus-
 .search-history-query{min-height:2.35rem;padding:.42rem .72rem;border-radius:.4rem;background:#191d22;font-size:.74rem;color:#cdd1d5}
 .bookmarks-toolbar{display:flex;align-items:end;gap:1rem;flex-wrap:wrap;margin-bottom:1.5rem;max-width:26rem}
 .bookmarks-toolbar>.tv-select{min-width:18rem;flex:1}
+.bookmarks-lists{max-width:none}.bookmarks-lists>.tv-select{flex:0 1 22rem}
+.list-form label{display:block;margin:1.2rem 0;color:var(--muted);font-size:.8rem}.list-form input{display:block;width:100%;margin-top:.5rem}
+.update-day{margin-bottom:2rem}.update-day h2{margin:0 0 .7rem;font-size:1.15rem}
+.update-list{border-block:1px solid #30363c}
+.update-row{display:grid;grid-template-columns:minmax(0,1.4fr) 13rem minmax(0,1fr);gap:1rem;align-items:center;width:100%;min-height:3.6rem;padding:.6rem .8rem;border:0;border-bottom:1px solid #2b3137;border-radius:0;background:transparent;text-align:left}.update-row:last-child{border-bottom:0}button.update-row:hover{background:#20262b}.update-row:focus-visible{outline:3px solid var(--accent);outline-offset:-3px;background:#20262b}
+.update-title,.update-voices{overflow:hidden;white-space:nowrap;text-overflow:ellipsis}.update-title .app-icon{margin-right:.5rem;color:var(--accent)}.update-episode{font-size:.82rem;color:#cdd1d5}.update-voices{font-size:.75rem;color:var(--muted);text-align:right}
 .collections-screen .poster-grid{grid-template-columns:repeat(4,minmax(0,1fr))}.collections-screen .poster-image{aspect-ratio:26/15}
 .catalog-toolbar{max-width:62rem}.catalog-toolbar>.tv-select{flex:1 1 14rem;min-width:14rem;max-width:20rem}
 .empty-message{color:var(--muted);font-size:.9rem;padding:1.4rem 0}
