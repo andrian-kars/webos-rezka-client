@@ -355,3 +355,14 @@ test('legacy jar-only files use the fallback mirror and unsafe persisted mirrors
     assert.throws(() => new RezkaTransport({ sessionFile }), code('SESSION_STORAGE'));
   }
 });
+
+test('requests are spaced out even when the app asks for several at once', async t => {
+  const times = [];
+  const mirror = await server(t, (_req, res) => { times.push(Date.now()); res.end('ok'); });
+  const client = transport(mirror, { minGapMs: 120, timeoutMs: 200 });
+  const results = await Promise.all([1, 2, 3, 4].map(n => client.request('/' + n)));
+  assert.deepEqual(results.map(item => item.body), ['ok', 'ok', 'ok', 'ok']);
+  for (let n = 1; n < times.length; n++) assert.ok(times[n] - times[n - 1] >= 80, times.join());
+  assert.ok(new RezkaTransport().minGapMs >= 500);
+  assert.equal(client.probe(mirror).minGapMs, 120);
+});

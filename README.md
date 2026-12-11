@@ -53,6 +53,8 @@ ares-install --device <DEVICE_NAME> io.github.andriankars.rezkaclient_<VERSION>_
 ares-launch --device <DEVICE_NAME> io.github.andriankars.rezkaclient
 ```
 
+To sign in with the computer's keyboard instead of the remote, run `npm run tv:signin <DEVICE_NAME>` in this repository (Node.js 22 or newer and the webOS CLI). The password goes only to the app on the TV.
+
 Versions before 0.2.0 used another app ID, so the TV treats this as a new app: remove the old one and sign in again.
 
 ## Development

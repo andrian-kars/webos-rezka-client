@@ -11,6 +11,8 @@ const { parse } = require('node-html-parser');
 // The app offers the same list, see src/mirrors.json. The first three open only after signing in.
 const DEFAULT_HOSTS = ['rezka.fi', 'hdrezka.fi', 'standby-rezka.tv', 'hdrezka-home.tv', 'rezka.ag', 'hdrezka.ag'];
 const USER_AGENT = 'Mozilla/5.0 (Web0S; Linux/SmartTV) AppleWebKit/537.36 Chrome/120.0.0.0 Safari/537.36';
+// Least time between two requests, so that the app never sends the site a burst of them.
+const MIN_GAP = 700;
 const MAX_BODY = 8 * 1024 * 1024;
 const MAX_SESSION = 1024 * 1024;
 const ANUBIS_PATH = '/.within.website/x/cmd/anubis/api/pass-challenge';
@@ -19,11 +21,14 @@ function failure(code, message, retryable = false) { return Object.assign(new Er
 function unsupported() { return failure('UNSUPPORTED_CHALLENGE', 'Mirror protection changed. Try another approved mirror or update the client.'); }
 
 class RezkaTransport {
-  constructor({ mirror = `https://${DEFAULT_HOSTS[0]}`, sessionFile, onSessionChange, timeoutMs = 20000, allowedHosts = DEFAULT_HOSTS, allowLocalhostForTests = false } = {}) {
+  constructor({ mirror = `https://${DEFAULT_HOSTS[0]}`, sessionFile, onSessionChange, timeoutMs = 20000, allowedHosts = DEFAULT_HOSTS, allowLocalhostForTests = false, minGapMs = allowLocalhostForTests ? 0 : MIN_GAP } = {}) {
     this.allowedHosts = new Set(allowedHosts.map(host => String(host).toLowerCase()));
     this.allowLocalhostForTests = allowLocalhostForTests === true;
     if (!Number.isFinite(timeoutMs) || timeoutMs <= 0 || timeoutMs > 120000) throw failure('INVALID_REQUEST', 'Invalid request timeout.');
     this.timeoutMs = timeoutMs;
+    if (!Number.isFinite(minGapMs) || minGapMs < 0 || minGapMs > 60000) throw failure('INVALID_REQUEST', 'Invalid request interval.');
+    this.minGapMs = minGapMs;
+    this.nextRequestAt = 0;
     this.generation = 0;
     this.jar = new CookieJar();
     this.setMirror(mirror);
@@ -70,7 +75,7 @@ class RezkaTransport {
   }
 
   /** A separate client for another mirror, without this one's cookies. */
-  probe(mirror) { return new RezkaTransport({ mirror, timeoutMs: 15000, allowedHosts: [...this.allowedHosts], allowLocalhostForTests: this.allowLocalhostForTests }); }
+  probe(mirror) { return new RezkaTransport({ mirror, timeoutMs: 15000, allowedHosts: [...this.allowedHosts], allowLocalhostForTests: this.allowLocalhostForTests, minGapMs: this.minGapMs }); }
 
   clearSession() { this.generation++; this.jar.removeAllCookiesSync(); this.saveSession(); }
 
@@ -179,7 +184,18 @@ class RezkaTransport {
     }
   }
 
-  _single(url, method, body, headers, context) {
+  // Requests take turns. Waiting for a turn does not count towards the time limit.
+  async _turn(context) {
+    const now = Date.now(), at = Math.max(now, this.nextRequestAt);
+    this.nextRequestAt = at + this.minGapMs;
+    if (at === now) return;
+    context.deadline += at - now;
+    await new Promise(resolve => setTimeout(resolve, at - now));
+  }
+
+  async _single(url, method, body, headers, context) {
+    this._check(context);
+    await this._turn(context);
     this._check(context);
     const requestHeaders = { 'user-agent': USER_AGENT, accept: '*/*', 'accept-encoding': 'gzip, deflate, br', ...headers };
     const cookies = this.jar.getCookieStringSync(url.href);
