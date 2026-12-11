@@ -88,6 +88,7 @@ test('results are filtered by type, genre and year', async ({ page }) => {
   await page.keyboard.press('Escape')
   await chooseTvOption(page, select(page, 'Type'), 'films')
   await expect(titles(page)).toHaveText(['Дюна старая'])
+  await expect(page.locator('.search-filters').getByRole('combobox')).toHaveCount(3)
   await page.locator('.poster-grid .poster-card').first().click()
   await expect(page.locator('.title-detail')).toBeVisible()
   await page.keyboard.press('Escape')

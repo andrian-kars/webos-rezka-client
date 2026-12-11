@@ -93,7 +93,7 @@ const searchFacets = computed(() => route.value.name !== 'search' ? [] : facetNa
   if (searchFilters[name]) values.add(searchFilters[name]);
   const options = [...values].map(value => ({ value, label: facets[name].name(value) })).sort((a, b) => name === 'year' ? Number(b.value) - Number(a.value) : a.label.localeCompare(b.label, language.value));
   return { name, label: t(facets[name].label), options: [{ value: '', label: t(facets[name].all) }, ...options] };
-}).filter(facet => facet.options.length > 2 || searchFilters[facet.name]));
+}).filter(facet => new Set(cards.value.map(facets[facet.name].of).filter(Boolean)).size > 1));
 const lists = ref<BookmarkList[]>([]);
 const selectedList = ref('');
 const listsError = ref('');
