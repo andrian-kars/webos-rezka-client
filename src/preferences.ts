@@ -36,6 +36,7 @@ export function readPreferences(): Preferences {
     subtitlePosition: choice(saved.subtitlePosition, subtitlePositions, 'low'),
     cards: choice(saved.cards, cardCounts, 5),
     clock: saved.clock === true,
+    checkUpdates: saved.checkUpdates !== false,
   };
 }
 

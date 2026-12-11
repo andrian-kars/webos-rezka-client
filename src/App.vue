@@ -12,6 +12,7 @@ import SettingsScreen from './components/SettingsScreen.vue';
 import ClockText from './components/ClockText.vue';
 import { readPreferences, savePreferences } from './preferences';
 import { savedMirror } from './service-store';
+import { checkDaily, newVersion } from './updates';
 import mirrorList from './mirrors.json';
 import TvSelect from './components/TvSelect.vue';
 import AppIcon from './components/AppIcon.vue';
@@ -912,6 +913,7 @@ function refreshHomeOnVisible() {
 onMounted(() => {
   for (const event of ['keydown', 'pointerdown', 'wheel']) document.addEventListener(event, recordInput, { capture: true, passive: true });
   removeNavigation = installNavigation(back); document.addEventListener('visibilitychange', refreshHomeOnVisible); void initialize();
+  if (api.mode === 'device' && preferences.checkUpdates) void checkDaily();
 });
 onBeforeUnmount(() => {
   api.onAuthRequired = undefined;
@@ -932,7 +934,7 @@ onBeforeUnmount(() => {
       <span class="nav-label">{{ t('CATALOG') }}</span>
       <button v-for="category in categories" :key="category.id" :data-nav-id="`nav-${category.id}`" :class="{ active: route.category === category.id }" @click="navigate({ name: 'catalog', title: category.label, category: category.id })"><AppIcon :name="category.icon" />{{ t(category.label) }}</button>
       <button data-nav-id="nav-collections" :class="{ active: route.name === 'collections' || !!route.collection }" @click="navigate({ name: 'collections', title: 'Collections' })"><AppIcon name="collections" />{{ t('Collections') }}</button>
-      <button data-nav-id="nav-settings" :class="{ active: route.name === 'settings' }" @click="navigate({ name: 'settings', title: 'Settings' })"><AppIcon name="settings" />{{ t('Settings') }}</button>
+      <button data-nav-id="nav-settings" :class="{ active: route.name === 'settings' }" @click="navigate({ name: 'settings', title: 'Settings' })"><AppIcon name="settings" />{{ t('Settings') }}<span v-if="newVersion" class="nav-badge" :aria-label="t('Version {version} is available', { version: newVersion })">{{ newVersion }}</span></button>
     </nav><div class="sidebar-footer"><div class="sidebar-account" role="group" :aria-label="status?.account ? t('Account profile: {name}', { name: status.account.name }) : t('Guest profile')">
       <button class="profile-entry" data-nav-id="nav-profile" :class="{ active: route.name === 'profile' }" :aria-label="status?.account ? t('Account profile: {name}', { name: accountName }) : t('Profile, sign in')" @click="navigate({ name: 'profile', title: 'Profile' })"><span class="avatar" aria-hidden="true">{{ status?.account ? accountName.slice(0, 1).toUpperCase() : '○' }}</span><span class="profile-summary"><strong>{{ t('Profile') }}</strong><small>{{ status?.account ? accountName : t('Sign in to your account') }}</small></span></button>
       <button v-if="status?.account && sync.status === 'failed'" class="save-retry-icon" :aria-label="t('Check saved progress')" :title="t('Check saved progress')" @click="openModal('unsent')"><AppIcon name="refresh" /></button><button v-else-if="status?.account && episodeSyncError" class="save-retry-icon" :aria-label="t('Sync the episode again')" :title="t('Sync the episode again')" :disabled="sync.count > 0" @click="retryEpisodeSync"><AppIcon name="refresh" /></button>

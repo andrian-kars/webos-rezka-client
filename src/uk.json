@@ -472,5 +472,14 @@
   "Likes: {n}": "Вподобань: {n}",
   "Guest": "Гість",
   "The server did not provide the comments.": "Сервер не надав коментарів.",
-  "The comments were not recognised.": "Не вдалося розпізнати коментарі."
+  "The comments were not recognised.": "Не вдалося розпізнати коментарі.",
+  "About the app": "Про застосунок",
+  "Version {version}": "Версія {version}",
+  "Version {version} is available": "Доступна версія {version}",
+  "Install it from a computer with webOS Dev Manager, or on the TV with Homebrew Channel. Your sign-in and settings are kept.": "Установіть її з комп'ютера через webOS Dev Manager або на телевізорі через Homebrew Channel. Вхід і налаштування збережуться.",
+  "Check for updates once a day": "Перевіряти оновлення раз на день",
+  "Check for updates": "Перевірити оновлення",
+  "You have the latest version.": "У вас остання версія.",
+  "No published version was found.": "Опублікованої версії не знайдено.",
+  "Could not check for updates. Check your connection.": "Не вдалося перевірити оновлення. Перевірте з'єднання."
 }

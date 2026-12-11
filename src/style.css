@@ -40,6 +40,11 @@ button{position:relative;transition:none;touch-action:manipulation}
 .boot-mirror{width:100%;text-align:left}
 .settings-screen{display:grid;grid-template-columns:repeat(2,minmax(0,30rem));gap:2rem 2.5rem;align-items:start}
 .settings-group:nth-child(2){grid-column:2;grid-row:1/span 2}
+.settings-about{grid-column:2;grid-row:3}
+.app-version{margin:0;color:var(--muted)}
+.update-available{padding:.9rem 1rem;border:1px solid #758e60;border-radius:.5rem;background:#242d23;font-size:.85rem;line-height:1.5}
+.update-available p{margin:.4rem 0 0}
+.nav-badge{margin-left:auto;padding:.1rem .45rem;border-radius:1rem;background:var(--accent);color:#15191d;font-size:.62rem;font-weight:600}
 .settings-group{display:flex;flex-direction:column;gap:1.1rem}
 .settings-group h2{margin:0;font-size:1.2rem}
 .settings-group .language-select{margin:0;max-width:none}

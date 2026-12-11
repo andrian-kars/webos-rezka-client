@@ -29,6 +29,7 @@
 - Subtitles with adjustable size and position, playback speed, screen formats, accelerating seek and automatic next episode.
 - Control with arrows, OK and Back, or the Magic Remote pointer.
 - Settings for language, mirror, default quality, cards per row and a clock.
+- A notice when a new version is published.
 - Interface in Ukrainian and English. Titles and descriptions come from the site, in Russian.
 - Works as a guest. Signing in adds bookmarks, watched episodes, Continue watching and Premium qualities.
 
@@ -55,6 +56,12 @@ ares-install --device <DEVICE_NAME> io.github.andriankars.rezkaclient_<VERSION>_
 ares-launch --device <DEVICE_NAME> io.github.andriankars.rezkaclient
 ```
 
+On a TV that has [Homebrew Channel](https://www.webosbrew.org/), you can instead add this repository in its settings, and it installs and updates the app:
+
+```text
+https://github.com/andrian-kars/webos-rezka-client/releases/latest/download/homebrew.json
+```
+
 To sign in with the computer's keyboard instead of the remote, run `npm run tv:signin <DEVICE_NAME>` in this repository (Node.js 22 or newer and the webOS CLI). The password goes only to the app on the TV.
 
 Versions before 0.2.0 used another app ID, so the TV treats this as a new app: remove the old one and sign in again.
@@ -78,11 +85,22 @@ Open `http://127.0.0.1:5173`. Fixture mode uses demo data only (login `demo@exam
 | `npm run build` | Type check and build |
 | `npm run package:ipk` | Build the IPK into `artifacts/` |
 
+### Releases
+
+GitHub builds and tests every push to `main`. To publish a version, set it in `package.json`, `service/package.json` and `webos/appinfo.json` (and the two lock files), commit, and push a tag with the same number:
+
+```sh
+git tag v0.11.0
+git push origin v0.11.0
+```
+
+The tag's build makes a release with the IPK and the files for Homebrew Channel.
+
 ## Privacy and security
 
 - The password is held in memory only while signing in.
 - Session cookies and watch positions stay on the TV, in the app's own storage, or in `.state/` during development.
-- There is no telemetry, analytics or server of ours.
+- There is no telemetry, analytics or server of ours. Once a day the app asks GitHub for its latest version; Settings can turn that off.
 - The app contacts the chosen HDRezka mirror over HTTPS and the media and subtitle hosts it names. YouTube is loaded only when you open a trailer.
 - Redirects, TLS, response sizes and subtitle addresses are checked, and private addresses are blocked.
 

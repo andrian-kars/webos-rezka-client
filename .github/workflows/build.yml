@@ -1,0 +1,65 @@
+name: Build
+
+on:
+  push:
+    branches: [main]
+    tags: ['v*']
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ !startsWith(github.ref, 'refs/tags/') }}
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - run: npm ci --ignore-scripts --omit=dev --prefix service
+      - run: npm test
+      - run: npm run package:ipk
+      - name: Write the Homebrew Channel files
+        run: node scripts/release.mjs "${TAG:-}"
+        env:
+          TAG: ${{ github.ref_type == 'tag' && github.ref_name || '' }}
+      # The tests use the Google Chrome that the runner already has.
+      - run: npm run test:e2e
+      - uses: actions/upload-artifact@v7
+        if: failure()
+        with:
+          name: test-results
+          path: test-results/
+          if-no-files-found: ignore
+      - uses: actions/upload-artifact@v7
+        with:
+          name: release
+          path: |
+            artifacts/*.ipk
+            artifacts/*.json
+          if-no-files-found: error
+
+  release:
+    if: github.ref_type == 'tag'
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          name: release
+          path: artifacts
+      - run: gh release create "$TAG" artifacts/* --repo "$REPOSITORY" --title "Rezka Client ${TAG#v}" --generate-notes --verify-tag
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.ref_name }}
+          REPOSITORY: ${{ github.repository }}

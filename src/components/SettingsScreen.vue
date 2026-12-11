@@ -4,6 +4,7 @@ import { api } from '../api';
 import { language, languages, setLanguage, t, type Language } from '../i18n';
 import { cardCounts, preferenceOptions, qualities } from '../preferences';
 import type { Preferences } from '../types';
+import { appVersion, checkForUpdate, newVersion, releasesPage } from '../updates';
 import TvSelect from './TvSelect.vue';
 const props = defineProps<{ preferences: Preferences; mirror: string; mirrors: { value: string; label: string }[]; error: string }>();
 const emit = defineEmits<{ preferences: [value: Preferences]; mirror: [value: string]; retry: [] }>();
@@ -41,6 +42,17 @@ async function checkMirrors() {
   }
   checking.value = false;
 }
+const updateNote = ref('');
+const updateBusy = ref(false);
+async function checkUpdate() {
+  if (updateBusy.value) return;
+  updateBusy.value = true; updateNote.value = t('Checking…');
+  try {
+    const result = await checkForUpdate();
+    updateNote.value = result === 'new' ? '' : t(result === 'latest' ? 'You have the latest version.' : 'No published version was found.');
+  } catch { updateNote.value = t('Could not check for updates. Check your connection.'); }
+  finally { updateBusy.value = false; }
+}
 onBeforeUnmount(() => controller?.abort());
 </script>
 <template>
@@ -62,6 +74,13 @@ onBeforeUnmount(() => controller?.abort());
       <TvSelect :label="t('Mirror')" :model-value="mirror" :options="mirrors" @change="emit('mirror', String($event))" />
       <div class="actions"><button type="button" data-nav-id="settings-check" @click="checkMirrors">{{ t('Check the mirrors') }}</button><button type="button" data-nav-id="settings-retry" @click="emit('retry')">{{ t('Try connecting again') }}</button></div>
       <ul v-if="Object.keys(checks).length" ref="results" class="mirror-checks" role="status"><li v-for="(check, value) in checks" :key="value" :class="check.state"><span>{{ value.replace('https://', '') }}</span><span>{{ check.text }}</span></li></ul>
+    </section>
+    <section class="settings-group settings-about" :aria-label="t('About the app')"><h2>{{ t('About the app') }}</h2>
+      <p class="app-version">{{ t('Version {version}', { version: appVersion }) }}</p>
+      <div v-if="newVersion" class="update-available" role="status"><strong>{{ t('Version {version} is available', { version: newVersion }) }}</strong><p>{{ t('Install it from a computer with webOS Dev Manager, or on the TV with Homebrew Channel. Your sign-in and settings are kept.') }}</p><p>{{ releasesPage }}</p></div>
+      <TvSelect :label="t('Check for updates once a day')" :model-value="Number(preferences.checkUpdates)" :options="switchOptions" @change="set('checkUpdates', !!$event)" />
+      <div class="actions"><button type="button" data-nav-id="settings-update" @click="checkUpdate">{{ t('Check for updates') }}</button></div>
+      <p v-if="updateNote" class="muted" role="status">{{ updateNote }}</p>
     </section>
   </div>
 </template>

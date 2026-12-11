@@ -15,7 +15,7 @@ Each step is one release and is done when it has tests, both languages and a che
 | 6 | Better search | Medium | Built in 0.8.1, works on the TV with demo data; site check left |
 | 7 | Series schedule and bookmark lists | Medium | Built in 0.9.0, site and TV check left |
 | 8 | Comments | Medium | Built in 0.10.0, site and TV check left |
-| 9 | Releases and updates | Medium | |
+| 9 | Releases and updates | Medium | Built in 0.11.0; the repository is still private |
 | 10 | Older TVs | Large | |
 
 ## Steps
