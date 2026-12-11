@@ -109,7 +109,6 @@ function createProvider({ transport, progressFile, progress, lookup = dnsLookup 
     return items.filter(item => !hidden.has(item.id));
   }
   const shownPage = page => ({ ...page, items: shown(page.items) });
-  let cardsHaveImdb = true;
   let quickRatingActive = 0;
   const quickRatingQueue = [];
   function withQuickRatingSlot(work) {
@@ -379,23 +378,6 @@ function createProvider({ transport, progressFile, progress, lookup = dnsLookup 
         const url = p.personUrl(params.url, transport.mirror);
         const person = p.parsePerson(await request(new URL(url).pathname), url, transport.mirror);
         return { ...person, careers: person.careers.map(career => ({ ...career, items: shown(career.items) })).filter((career, index) => career.items.length || !person.careers[index].items.length) };
-      }
-      // The ratings for a poster. An empty one means that the site has none, and a missing one that it was not looked up.
-      case 'rating': {
-        const postId = id(params.id);
-        const url = p.contentUrl(params.url, transport.mirror);
-        const pathname = new URL(url).pathname;
-        if (pathname.match(/\/(\d+)-[^/]+\.html$/)?.[1] !== postId) throw p.fail('INVALID_INPUT', 'The film does not match the link.');
-        if (params.imdb !== undefined && typeof params.imdb !== 'boolean') throw p.fail('INVALID_INPUT', 'Invalid parameters.');
-        if (cardsHaveImdb || !params.imdb) {
-          const found = p.parsePosterRatings(await request('/engine/ajax/quick_content.php', { method: 'POST', form: { id: postId, is_touch: '1' }, headers: { 'X-Requested-With': 'XMLHttpRequest', Referer: url } }), url, transport.mirror);
-          if (found.imdb || found.rezka && !params.imdb) return { rezka: found.rezka, ...(found.imdb ? { imdb: found.imdb } : {}) };
-        }
-        const { ratings = [] } = p.parseDetails(await request(pathname), url, transport.mirror);
-        const score = source => ratings.find(rating => rating.source === source)?.score.replace(',', '.') || '';
-        // The card left out a rating that the page has, so cards do not show it and asking for them first is a waste.
-        if (params.imdb && score('IMDb')) cardsHaveImdb = false;
-        return { rezka: score('HDRezka'), imdb: score('IMDb') };
       }
       case 'partRatings': {
         const context = sessionContext();

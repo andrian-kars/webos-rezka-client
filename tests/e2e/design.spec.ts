@@ -6,13 +6,12 @@ test.beforeEach(async ({ request }) => { await request.post(backend + '/api/test
 const reply = (result: unknown) => ({ json: { returnValue: true, result } })
 const film = (id: number, extra: Record<string, unknown> = {}) => ({ id: String(id), title: `Film ${id}`, url: `https://hdrezka-home.tv/films/drama/${id}-x.html`, type: 'movie', ...extra })
 const poster = (id: number) => `http://127.0.0.1:5173/test-poster/${id}.svg`
-/** Serves the given films in the Films catalog, simple posters for them, and no ratings. */
-async function catalog(page: Page, items: unknown[], ratings: Record<string, unknown> = {}) {
+/** Serves the given films in the Films catalog, and simple posters for them. */
+async function catalog(page: Page, items: unknown[]) {
   await page.route('**/test-poster/**', route => route.fulfill({ contentType: 'image/svg+xml', body: '<svg xmlns="http://www.w3.org/2000/svg" width="30" height="45"><rect width="30" height="45" fill="#c0392b"/></svg>' }))
   await page.route('**/api/rpc', async route => {
     const { method, params } = route.request().postDataJSON()
     if (method === 'catalog' && params.category === 'films') return route.fulfill(reply({ page: 1, hasMore: false, items }))
-    if (method === 'rating') return route.fulfill(ratings[params.id] ? reply(ratings[params.id]) : { json: { returnValue: false, errorCode: 'HTTP_ERROR', errorText: 'The server returned HTTP 500.', retryable: true } })
     return route.fallback()
   })
 }
@@ -61,19 +60,21 @@ test('the backdrop follows the poster in focus and can be turned off', async ({ 
   await expect(layer).toHaveCount(0)
 })
 
-test('posters: the one in focus comes forward, ratings are coloured, and a title without a poster is shown on its card', async ({ page }) => {
-  await catalog(page, [film(1, { poster: poster(1), meta: '2019, США, Драмы' }), film(2, { title: 'A title without any poster', meta: '2004, Франция' }), film(3), film(4)], {
-    1: { rezka: '8.4' }, 2: { rezka: '6.1' }, 3: { rezka: '4.2' }, 4: { rezka: '', imdb: '7.3' },
-  })
+test('posters: the one in focus comes forward, ratings that come with the list are coloured, and a title without a poster is shown on its card', async ({ page }) => {
+  const asked: string[] = []
+  page.on('request', request => { if (request.url().endsWith('/api/rpc')) asked.push(request.postDataJSON().method) })
+  await catalog(page, [film(1, { poster: poster(1), meta: '2019, США, Драмы', rating: '8.4' }), film(2, { title: 'A title without any poster', meta: '2004, Франция', rating: '6.1' }), film(3, { rating: '4.2' }), film(4)])
   await page.goto('/'); await page.locator('[data-nav-id="nav-films"]').click()
   const card = (id: number) => page.locator(`[data-nav-id="catalog-${id}"]`)
   await expect(card(1).locator('.rating')).toHaveClass(/high/)
   await expect(card(2).locator('.rating')).toHaveText('6.1')
   await expect(card(2).locator('.rating')).not.toHaveClass(/high|low/)
   await expect(card(3).locator('.rating')).toHaveClass(/low/)
-  await expect(card(4).locator('.rating')).toHaveText('IMDb 7.3')
-  await expect(card(4).locator('.rating-source')).toHaveText('IMDb')
-  await expect(card(4).locator('.rating')).toHaveClass(/high/)
+  // A title that came without a rating gets none, and the site is not asked for it.
+  await expect(card(4)).toBeVisible()
+  await page.waitForTimeout(1500)
+  await expect(card(4).locator('.rating')).toHaveCount(0)
+  expect(asked).not.toContain('rating')
   await expect(card(2).locator('.poster-fallback')).toHaveText(/A title without any poster\s*2004/)
   await expect(card(1).locator('img')).toHaveClass(/loaded/)
   await card(1).focus()

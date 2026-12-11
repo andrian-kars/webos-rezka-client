@@ -1,19 +1,17 @@
 <script setup lang="ts">
-import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue';
+import { computed, onBeforeUnmount, ref, watch } from 'vue';
 import { t } from '../i18n';
-import { lookUpRatings, posterRating, watchCard } from '../ratings';
 import type { Content, ContinueItem } from '../types';
-const props = defineProps<{ item: Content | ContinueItem; context: string; imdb?: boolean }>();
+const props = defineProps<{ item: Content | ContinueItem; context: string }>();
 defineEmits<{ select: [item: Content] }>();
 const card = ref<HTMLElement>();
 const title = ref<HTMLElement>();
 const loaded = ref(false);
+// Only a rating that came with the list. Asking the site for each title's rating costs a request per poster.
 const rating = computed(() => {
-  const text = props.item.type === 'collection' ? '' : posterRating(props.item, !!props.imdb);
-  const imdb = text.startsWith('IMDb ');
-  const value = imdb ? text.slice(5) : text;
+  const value = props.item.type === 'collection' ? '' : props.item.rating?.trim() || '';
   const score = parseFloat(value.replace(',', '.'));
-  return text ? { imdb, value, tone: !(score > 0) ? '' : score >= 7 ? 'high' : score < 5 ? 'low' : '' } : undefined;
+  return value ? { value, tone: !(score > 0) ? '' : score >= 7 ? 'high' : score < 5 ? 'low' : '' } : undefined;
 });
 /** A calm colour of its own for each title without a poster, so a row of them does not look broken. */
 const fallback = computed(() => {
@@ -49,17 +47,14 @@ function startMarquee() {
   }, 900);
 }
 
-let unwatch: (() => void) | undefined;
-onMounted(() => { if (props.item.type !== 'collection') unwatch = watchCard(card.value!, () => ({ id: props.item.id, url: props.item.url, imdb: !!props.imdb })); });
-watch(() => props.imdb, lookUpRatings);
-onBeforeUnmount(() => { unwatch?.(); stopMarquee(); });
+onBeforeUnmount(stopMarquee);
 </script>
 <template>
   <button ref="card" class="poster-card" :data-nav-id="`${context}-${item.id}`" @click="$emit('select', item)" @focus="startMarquee" @blur="stopMarquee">
     <span class="poster-image">
       <img v-if="item.poster" class="fade" :class="{ loaded }" :src="item.poster" :alt="''" width="300" height="450" loading="lazy" decoding="async" @load="loaded = true" @error="($event.target as HTMLImageElement).style.display = 'none'" />
       <span class="poster-fallback poster-fallback-title" :style="fallback" aria-hidden="true"><span>{{ item.title }}</span><small v-if="year">{{ year }}</small></span>
-      <span v-if="rating" class="rating" :class="rating.tone"><template v-if="rating.imdb"><span class="rating-source">IMDb</span>{{ ' ' }}</template><span class="rating-value">{{ rating.value }}</span></span>
+      <span v-if="rating" class="rating" :class="rating.tone"><span class="rating-value">{{ rating.value }}</span></span>
       <span v-if="'progress' in item && item.progress.position !== null" class="poster-progress"><span :style="{ width: `${Math.min(100, item.progress.position / (item.progress.duration || Infinity) * 100)}%` }" /></span>
     </span>
     <span ref="title" class="poster-title"><span>{{ item.title }}</span></span>

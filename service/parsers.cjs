@@ -271,16 +271,6 @@ function parseQuickRating(html, expectedUrl, mirror) {
   const votes = clean(rating).replace(score, '').match(/\((\d[\d ]*)\)/)?.[1]?.trim();
   return { score, ...(votes ? { votes } : {}) };
 }
-// The ratings in the card that the site shows over a poster. Either may be missing.
-function parsePosterRatings(html, expectedUrl, mirror) {
-  const root = document(html);
-  const bubble = root.querySelector('.b-content__bubble') || root;
-  let linkedUrl;
-  try { linkedUrl = contentUrl(attr(bubble.querySelector('.b-content__bubble_title a'), 'href'), mirror, true); } catch { /* Reported below. */ }
-  if (linkedUrl !== contentUrl(expectedUrl, mirror)) throw fail('UNSUPPORTED_PROTOCOL', 'The server returned another film\'s rating.');
-  const score = node => { const text = clean(node).replace(',', '.'); return /^\d+(?:\.\d+)?$/.test(text) && Number(text) > 0 && Number(text) <= 10 ? text : ''; };
-  return { rezka: score(bubble.querySelector('.b-content__bubble_rating b')), imdb: score(bubble.querySelector('.imdb b, .imdb .bold')) };
-}
 function optionalSiteUrl(value, mirror) {
   if (typeof value !== 'string' || !value.trim()) return;
   try {
@@ -579,7 +569,7 @@ function parseContinue(html, mirror) {
     return { id, url, title: clean(link), poster: mediaUrl(attr(link, 'data-cover_url'), mirror), meta: meta || undefined, type, ...(status ? { status } : {}), progress: { id, url, position: null, completed: node.classList.contains('watched-row'), ...(selection ? { translatorId: selection[1], season: Number(selection[2]), episode: Number(selection[3]) } : episode ? { season: Number(episode[1]), episode: Number(episode[2]) } : {}), ...(numeric(saveId) ? { saveId } : {}) } };
   });
 }
-module.exports = { fail, document, pageSummary, siteDocument, isSignInPage, contentUrl, personUrl, parseAccount, parseAccountName, isRussian, parsePosterRatings, parsePage, parseCollections, parseSuggestions, parseNewEpisodes, parseDetails, parsePerson, parseQuickRating, parseTrailer, parseEpisodes, parseWatched, applyWatched, translatorSelection, parseStreams, subtitleText, parseBookmarkLists, parseComments, parseContinue };
+module.exports = { fail, document, pageSummary, siteDocument, isSignInPage, contentUrl, personUrl, parseAccount, parseAccountName, isRussian, parsePage, parseCollections, parseSuggestions, parseNewEpisodes, parseDetails, parsePerson, parseQuickRating, parseTrailer, parseEpisodes, parseWatched, applyWatched, translatorSelection, parseStreams, subtitleText, parseBookmarkLists, parseComments, parseContinue };
 
 /*
 MIT License — ndenissov/HDRezka

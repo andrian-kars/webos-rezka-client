@@ -1256,23 +1256,3 @@ test('new episodes leave out series that the site lists as Russian', async () =>
   assert.ok(all.some(item => item.id === '42'));
   assert.deepEqual(left, all.filter(item => item.id !== '42'));
 });
-test('a poster rating comes from the site\'s card, and from the title\'s page only when it must', async () => {
-  const url = mirror + '/films/fiction/5-x.html', page = fixture('details').replaceAll('42', '5');
-  const card = (rezka, imdb) => `<div class="b-content__bubble"><div class="b-content__bubble_title"><a href="${url}">T</a></div>${rezka ? `<div class="b-content__bubble_rating">Рейтинг: <b>${rezka}</b> (12)</div>` : ''}${imdb ? `<div class="b-content__bubble_rates"><span class="imdb">IMDb: <b>${imdb}</b> (5)</span></div>` : ''}</div>`;
-  const rated = (rezka, imdb) => page.replace('</main>', `${imdb ? `<span class="b-post__info_rates imdb"><span class="bold">${imdb}</span></span>` : ''}${rezka ? `<div class="b-post__rating"><span class="num">${rezka}</span></div>` : ''}</main>`);
-  const ask = async (responses, params = {}) => { const { provider, calls } = setup(responses); return [await provider.dispatch('rating', { id: '5', url, ...params }), calls.map(call => call.url)]; };
-  const quick = '/engine/ajax/quick_content.php', own = '/films/fiction/5-x.html';
-  assert.deepEqual(await ask([card('8,2', '7.5')]), [{ rezka: '8.2', imdb: '7.5' }, [quick]]);
-  assert.deepEqual(await ask([card('8.2')]), [{ rezka: '8.2' }, [quick]]);
-  assert.deepEqual(await ask([card('0', '7.5')]), [{ rezka: '', imdb: '7.5' }, [quick]]);
-  assert.deepEqual(await ask([card(), rated('', '6.9')]), [{ rezka: '', imdb: '6.9' }, [quick, own]]);
-  assert.deepEqual(await ask([card('8.2', '7.5')], { imdb: true }), [{ rezka: '8.2', imdb: '7.5' }, [quick]]);
-
-  // Cards that turn out not to give IMDb's rating are not asked for it again.
-  const { provider, calls } = setup([card('8.2'), rated('8.2', '6.9'), rated('8.2', '6.9')]);
-  for (let i = 0; i < 2; i++) assert.deepEqual(await provider.dispatch('rating', { id: '5', url, imdb: true }), { rezka: '8.2', imdb: '6.9' });
-  assert.deepEqual(calls.map(call => call.url), [quick, own, own]);
-
-  await assert.rejects(ask([card('8.2').replace('5-x', '6-y')]), failCode('UNSUPPORTED_PROTOCOL'));
-  for (const params of [{ id: '6' }, { imdb: 1 }, { url: 'https://attacker.test/films/5-x.html' }]) await assert.rejects(ask([], params), failCode('INVALID_INPUT'));
-});

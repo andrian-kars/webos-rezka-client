@@ -36,7 +36,6 @@ export function readPreferences(): Preferences {
     subtitlePosition: choice(saved.subtitlePosition, subtitlePositions, 'low'),
     cards: choice(saved.cards, cardCounts, 5),
     clock: saved.clock === true,
-    posterRatings: saved.posterRatings !== false,
     // Older TVs have slower graphics, so there it is off until turned on.
     backdrop: typeof saved.backdrop === 'boolean' ? saved.backdrop : import.meta.env.MODE !== 'older',
     checkUpdates: saved.checkUpdates !== false,

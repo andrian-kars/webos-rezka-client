@@ -1,6 +1,6 @@
 'use strict';
 
-const METHODS = new Set(['status', 'configure', 'checkMirror', 'login', 'logout', 'catalog', 'collections', 'search', 'suggest', 'details', 'person', 'partRatings', 'rating', 'trailer', 'comments', 'streams', 'subtitle', 'newEpisodes', 'bookmarkLists', 'createBookmarkList', 'renameBookmarkList', 'deleteBookmarkList', 'bookmarks', 'setBookmark', 'setEpisodeWatched', 'continueWatching', 'progress', 'saveProgress']);
+const METHODS = new Set(['status', 'configure', 'checkMirror', 'login', 'logout', 'catalog', 'collections', 'search', 'suggest', 'details', 'person', 'partRatings', 'trailer', 'comments', 'streams', 'subtitle', 'newEpisodes', 'bookmarkLists', 'createBookmarkList', 'renameBookmarkList', 'deleteBookmarkList', 'bookmarks', 'setBookmark', 'setEpisodeWatched', 'continueWatching', 'progress', 'saveProgress']);
 const MESSAGES = {
   INVALID_INPUT: 'Check the data you entered.',
   AUTH_REQUIRED: 'Sign in to your HDRezka account.',

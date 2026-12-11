@@ -298,7 +298,6 @@ button:focus-visible,input:focus-visible,summary:focus-visible,[tabindex]:focus-
 .poster-fallback-title>span{display:-webkit-box;-webkit-line-clamp:4;-webkit-box-orient:vertical;overflow:hidden}
 .poster-fallback-title>small{margin-top:.6rem;font-size:.66rem;font-weight:500;color:#ffffffa0;letter-spacing:.04em}
 .rating{display:flex;align-items:center;gap:.35rem;padding:.22rem .45rem;border:0;border-radius:.3rem;background:#0b0e0deb;box-shadow:0 .15rem .5rem #0008;color:#eef0f2;font-variant-numeric:tabular-nums;line-height:1.2}
-.rating-source{padding:.05rem .25rem;border-radius:.18rem;background:#f5c518;color:#111;font-size:.62rem;font-weight:900;letter-spacing:-.01em}
 .rating.high .rating-value{color:#a6e38f}
 .rating.low .rating-value{color:#ff9d8c}
 .poster-title.marquee{text-overflow:clip}
@@ -309,3 +308,8 @@ button:focus-visible,input:focus-visible,summary:focus-visible,[tabindex]:focus-
 /* Rows show a part of the next poster, so it is clear that there is more to the right. */
 @media(min-width:1101px){.poster-row{grid-auto-columns:calc((100% - var(--cards,5)*1rem)/(var(--cards,5) + 1.3))}
 }
+/* The end of a list is said out loud, so a list never seems to just stop. */
+.list-end{margin:2.2rem 0 .5rem;text-align:center;color:var(--muted);font-size:.8rem;letter-spacing:.04em}
+.list-end::before,.list-end::after{content:'';display:inline-block;vertical-align:middle;width:3rem;height:1px;margin:0 .9rem;background:#3a4048}
+.list-more{display:flex;flex-direction:column;align-items:center;gap:.4rem;margin-top:1.8rem;text-align:center}
+.list-more p{font-size:.8rem}

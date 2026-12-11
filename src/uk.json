@@ -479,11 +479,12 @@
   "No published version was found.": "Опублікованої версії не знайдено.",
   "Could not check for updates. Check your connection.": "Не вдалося перевірити оновлення. Перевірте з'єднання.",
   "Showing the first {n} items.": "Показано перші {n} записів.",
-  "Sorting by IMDb rating: {n} of {total}": "Сортування за рейтингом IMDb: {n} з {total}",
   "See all": "Показати все",
   "See all: {name}": "Показати все: {name}",
   "Films and series": "Фільми та серіали",
-  "Ratings on posters": "Рейтинги на постерах",
   "Backdrop from posters": "Тло з постерів",
-  "Ends at {time}": "Закінчиться о {time}"
+  "Ends at {time}": "Закінчиться о {time}",
+  "The last pages had only titles that are hidden here.": "Останні сторінки мали лише назви, які тут приховано.",
+  "Look further": "Шукати далі",
+  "End of the list": "Кінець списку"
 }
