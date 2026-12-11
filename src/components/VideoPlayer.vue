@@ -603,7 +603,7 @@ onBeforeUnmount(() => {
 .player-controls{padding:28px var(--player-edge) var(--player-edge);background:transparent}
 .timeline{display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:24px;align-items:center;margin-bottom:20px;color:var(--player-text);font-size:clamp(16px,1.05vw,20px)}
 .timeline input{appearance:none;-webkit-appearance:none;height:28px;min-height:28px;padding:0;background:transparent;cursor:pointer;border-radius:4px}
-.timeline input::-webkit-slider-runnable-track{height:3px;border-radius:2px;background:linear-gradient(to right,var(--accent) 0 var(--played),rgba(235,239,241,.38) var(--played) 100%)}
+.timeline input::-webkit-slider-runnable-track{height:3px;border-radius:2px;background:linear-gradient(to right,var(--accent) var(--played),rgba(235,239,241,.38) var(--played))}
 .timeline input::-webkit-slider-thumb{appearance:none;-webkit-appearance:none;width:14px;height:14px;margin-top:-5.5px;border-radius:50%;border:0;background:var(--accent)}
 .timeline input:focus-visible{outline:2px solid var(--accent);outline-offset:5px;box-shadow:none}
 .control-row{min-height:84px;display:flex;justify-content:space-between;align-items:center;gap:16px}

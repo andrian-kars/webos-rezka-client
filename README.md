@@ -48,7 +48,7 @@ The screenshots show local demo data, from before the interface was translated.
 ## Install
 
 1. Turn on Developer Mode on the TV and connect to it with [webOS Dev Manager](https://github.com/webosbrew/dev-manager-desktop) or the webOS CLI.
-2. Download the `.ipk` from [Releases](https://github.com/andrian-kars/webos-rezka-client/releases), or build it as described below.
+2. Download an IPK from [Releases](https://github.com/andrian-kars/webos-rezka-client/releases), or build it as described below. For webOS 24 and newer take the file that ends in `_all.ipk`; for webOS 5 to 23, `_webos5-23.ipk`.
 3. Install it with webOS Dev Manager, or from the command line:
 
 ```sh
@@ -68,7 +68,7 @@ Versions before 0.2.0 used another app ID, so the TV treats this as a new app: r
 
 ## Development
 
-You need Node.js 20.19 or newer. The TV runs the service on an older Node.js, so code in `service/` must stay compatible with Node.js 16.
+You need Node.js 20.19 or newer. The TV runs the service on an older Node.js, so code in `service/` must stay compatible with Node.js 16. The build for older TVs adds what Node.js 8 lacks: see `service/older-tv.cjs`, `src/older-tv.ts` and `scripts/older-css.mjs`.
 
 ```sh
 npm ci
@@ -83,7 +83,8 @@ Open `http://127.0.0.1:5173`. Fixture mode uses demo data only (login `demo@exam
 | `npm test` | Unit tests |
 | `npm run test:e2e` | Browser tests against the fixture service |
 | `npm run build` | Type check and build |
-| `npm run package:ipk` | Build the IPK into `artifacts/` |
+| `npm run package:ipk` | Build the IPK for webOS 24 and newer into `artifacts/` |
+| `npm run package:older` | Build the IPK for webOS 5 to 23 into `artifacts/` |
 
 ### Releases
 

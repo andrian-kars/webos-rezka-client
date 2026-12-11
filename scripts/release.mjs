@@ -11,7 +11,8 @@ if (tag !== `v${app.version}`) throw new Error(`The tag ${tag} does not match th
 const repository = 'andrian-kars/webos-rezka-client'
 const source = `https://github.com/${repository}`
 const iconUri = `https://raw.githubusercontent.com/${repository}/${tag}/webos/large-icon.png`
-const name = `${app.id}_${app.version}_all.ipk`
+// The build for older TVs also runs on new ones, and Homebrew Channel offers one file for all.
+const name = `${app.id}_${app.version}_webos5-23.ipk`
 const ipk = readFileSync(new URL(`artifacts/${name}`, root))
 const manifest = {
   id: app.id, version: app.version, type: app.type, title: app.title, appDescription: app.appDescription, iconUri,

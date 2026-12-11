@@ -197,7 +197,7 @@ class RezkaTransport {
     this._check(context);
     await this._turn(context);
     this._check(context);
-    const requestHeaders = { 'user-agent': USER_AGENT, accept: '*/*', 'accept-encoding': 'gzip, deflate, br', ...headers };
+    const requestHeaders = { 'user-agent': USER_AGENT, accept: '*/*', 'accept-encoding': zlib.createBrotliDecompress ? 'gzip, deflate, br' : 'gzip, deflate', ...headers };
     const cookies = this.jar.getCookieStringSync(url.href);
     if (cookies) requestHeaders.cookie = cookies;
     if (method === 'POST') {

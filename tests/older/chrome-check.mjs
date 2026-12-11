@@ -1,0 +1,138 @@
+// Runs the built app with demo data in an old Chrome and uses it like the remote would.
+// Usage: node tests/older/chrome-check.mjs CHROME [SCREENSHOT_FOLDER]
+import assert from 'node:assert/strict'
+import { spawn } from 'node:child_process'
+import { createRequire } from 'node:module'
+import { createServer } from 'node:http'
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import path from 'node:path'
+
+const require = createRequire(import.meta.url)
+const { createDispatcher } = require('../../service/dispatch.cjs')
+const { createFixtureProvider } = require('../../scripts/fixture-provider.cjs')
+const [chrome, shots] = process.argv.slice(2)
+const dist = new URL('../../dist/', import.meta.url)
+const dispatch = createDispatcher(createFixtureProvider())
+const types = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.css': 'text/css', '.png': 'image/png' }
+const server = createServer(async (req, res) => {
+  if (req.url === '/api/rpc') {
+    let body = ''
+    for await (const chunk of req) body += chunk
+    res.writeHead(200, { 'Content-Type': 'application/json' }); res.end(JSON.stringify(await dispatch(JSON.parse(body))))
+    return
+  }
+  const file = req.url === '/' ? 'index.html' : req.url.slice(1)
+  try { const body = readFileSync(new URL(file, dist)); res.writeHead(200, { 'Content-Type': types[path.extname(file)] || 'application/octet-stream' }); res.end(body) }
+  catch { res.writeHead(404); res.end() }
+})
+await new Promise(done => server.listen(0, '127.0.0.1', done))
+const origin = `http://127.0.0.1:${server.address().port}`
+const profile = mkdtempSync(path.join(tmpdir(), 'older-chrome-'))
+const browser = spawn(chrome, ['--headless', '--no-sandbox', '--disable-gpu', '--remote-debugging-port=0', `--user-data-dir=${profile}`, '--window-size=1920,1080', '--hide-scrollbars', '--lang=en-US', 'about:blank'])
+let failed
+try {
+  let log = ''
+  const port = await new Promise((resolve, reject) => {
+    const timer = setTimeout(() => reject(new Error('Chrome did not start: ' + log)), 30000)
+    browser.stderr.on('data', data => { log += data; const match = log.match(/ws:\/\/[^:]+:(\d+)/); if (match) { clearTimeout(timer); resolve(match[1]) } })
+    browser.on('exit', code => reject(new Error(`Chrome stopped (${code}): ${log}`)))
+    browser.on('error', reject)
+  })
+  console.log((await (await fetch(`http://127.0.0.1:${port}/json/version`)).json()).Browser)
+  const target = (await (await fetch(`http://127.0.0.1:${port}/json/list`)).json()).find(item => item.type === 'page')
+  const socket = new WebSocket(target.webSocketDebuggerUrl)
+  await new Promise((resolve, reject) => { socket.onopen = resolve; socket.onerror = reject })
+  let id = 0
+  const waiting = new Map(), errors = []
+  socket.onmessage = event => {
+    const message = JSON.parse(event.data)
+    if (message.method === 'Runtime.exceptionThrown') errors.push(message.params.exceptionDetails.exception?.description || message.params.exceptionDetails.text)
+    if (waiting.has(message.id)) { waiting.get(message.id)(message); waiting.delete(message.id) }
+  }
+  const send = (method, params = {}) => new Promise((resolve, reject) => { waiting.set(++id, message => message.error ? reject(new Error(method + ': ' + message.error.message)) : resolve(message.result)); socket.send(JSON.stringify({ id, method, params })) })
+  const run = async expression => {
+    const { result, exceptionDetails } = await send('Runtime.evaluate', { expression, returnByValue: true, awaitPromise: true })
+    if (exceptionDetails) throw new Error(exceptionDetails.exception?.description || exceptionDetails.text)
+    return result.value
+  }
+  const sleep = ms => new Promise(resolve => setTimeout(resolve, ms))
+  const until = async (expression, what = expression) => { for (let tries = 0; tries < 80; tries++) { if (await run(`!!(${expression})`)) return; await sleep(100) } throw new Error('Waited in vain for: ' + what + '\n' + errors.join('\n')) }
+  const codes = { ArrowLeft: 37, ArrowUp: 38, ArrowRight: 39, ArrowDown: 40, Enter: 13, Escape: 27 }
+  const press = async key => { for (const type of ['rawKeyDown', ...(key === 'Enter' ? ['char'] : []), 'keyUp']) await send('Input.dispatchKeyEvent', { type, key, code: key, windowsVirtualKeyCode: codes[key], ...(key === 'Enter' ? { text: '\r' } : {}) }); await sleep(250) }
+  const click = selector => run(`document.querySelector(${JSON.stringify(selector)}).click()`)
+  const focused = () => run("(document.activeElement.dataset.navId || document.activeElement.className || document.activeElement.tagName)")
+  const box = selector => run(`(() => { const r = document.querySelector(${JSON.stringify(selector)}).getBoundingClientRect(); return { x: r.left, y: r.top, width: r.width, height: r.height, right: r.right, bottom: r.bottom } })()`)
+  const near = (value, wanted, slack, what) => assert.ok(Math.abs(value - wanted) <= slack, `${what}: ${value}, expected about ${wanted}`)
+  const gapBetween = async (first, second, side, what) => { const a = await box(first), b = await box(second); const gap = side === 'x' ? b.x - a.right : b.y - a.bottom; assert.ok(gap >= 4 && gap < 60, `${what}: ${gap}`) }
+  let shot = 0
+  const picture = async name => { if (shots) writeFileSync(path.join(shots, `${++shot}-${name}.png`), Buffer.from((await send('Page.captureScreenshot')).data, 'base64')) }
+  await send('Runtime.enable'); await send('Page.enable')
+  await send('Emulation.setDeviceMetricsOverride', { width: 1920, height: 1080, deviceScaleFactor: 1, mobile: false })
+  // Headless Chrome may treat its page as being in the background; Chrome 68 cannot be told otherwise, and does not need it.
+  await send('Emulation.setFocusEmulationEnabled', { enabled: true }).catch(() => {}); await send('Page.bringToFront')
+  await send('Page.navigate', { url: origin + '/' })
+  await until("document.querySelector('.poster-card')", 'Home')
+  await run("localStorage.setItem('rezka.language', 'en')"); await send('Page.reload')
+  await sleep(500); await until("document.querySelector('.poster-card')", 'Home'); await sleep(500)
+
+  near(await run('parseFloat(getComputedStyle(document.documentElement).fontSize)'), 24, .1, 'Font size')
+  const poster = await box('.poster-card .poster-image')
+  near(poster.height / poster.width, 1.5, .02, 'Poster shape')
+  assert.ok(await run("(() => { const button = document.querySelector('[data-nav-id=nav-home]'), range = document.createRange(); range.selectNodeContents([...button.childNodes].find(node => node.nodeType === 3 && node.data.trim())); return range.getBoundingClientRect().left - button.querySelector('svg').getBoundingClientRect().right })()") > 8, 'Space between a menu icon and its name')
+  await run("document.querySelector('.poster-card').focus()"); await sleep(400)
+  assert.equal(await run("getComputedStyle(document.querySelector('.poster-card .poster-image'), '::after').opacity"), '1', 'A focused poster shows its ring')
+  await picture('home')
+
+  const start = await focused()
+  await press('ArrowRight'); assert.notEqual(await focused(), start, 'The remote moves between posters')
+  await press('ArrowLeft'); assert.equal(await focused(), start)
+
+  await run("[...document.querySelectorAll('.poster-card')].find(card => /-100$/.test(card.dataset.navId)).click()")
+  await until("document.querySelector('.title-detail')", 'a series page'); await sleep(500)
+  const art = await box('.detail-artwork')
+  near(art.height / art.width, 1.5, .02, 'Artwork shape')
+  await gapBetween('.detail-artwork', '.detail-info', 'x', 'Space next to the artwork')
+  await gapBetween('[data-nav-id=detail-play]', '[data-nav-id=detail-trailer]', 'x', 'Space between the buttons')
+  await gapBetween('.detail-actions', '.detail-selectors', 'y', 'Space under the buttons')
+  const photo = await box('.person-card .poster-image')
+  near(photo.height / photo.width, 1.5, .02, 'Photo shape')
+  await run("document.querySelector('[data-nav-id=detail-play]').focus()")
+  await press('ArrowDown'); assert.match(await focused(), /tv-select-trigger/, 'Down from Watch reaches the voiceover')
+  await picture('details')
+  await press('Enter'); await until("document.querySelector('.tv-select-dialog')", 'the voiceover list'); await press('Escape')
+  await until("!document.querySelector('.tv-select-dialog')", 'the voiceover list to close')
+  await click('[data-nav-id=detail-comments]'); await until("document.querySelectorAll('.comment').length === 3", 'comments')
+  await run("document.querySelectorAll('.comment')[1].focus()"); await press('Enter'); assert.match(await run("document.querySelectorAll('.comment')[1].innerText"), /секретный финал/, 'A spoiler opens')
+  await picture('comments')
+
+  await click('[data-nav-id=detail-play]'); await until("document.querySelector('.player')", 'the player'); await sleep(800)
+  await picture('player')
+  await press('Escape'); await sleep(300); await press('Escape'); await sleep(300)
+  if (await run("!!document.querySelector('.player')")) await press('Escape')
+  await until("!document.querySelector('.player')", 'the player to close')
+
+  await click('[data-nav-id=nav-search]'); await until("document.querySelector('#search-query')", 'Search'); await sleep(300)
+  await gapBetween('#search-query', '[data-nav-id=search-submit]', 'x', 'Space next to the search box')
+  await run("(() => { const input = document.querySelector('#search-query'); input.value = 'тест'; input.dispatchEvent(new Event('input')) })()")
+  await until("document.querySelector('.search-suggestion')", 'suggestions'); await picture('search')
+  await click('[data-nav-id=search-submit]'); await until("document.querySelector('.poster-grid .poster-card')", 'search results')
+
+  await click('[data-nav-id=nav-films]'); await until("document.querySelector('.catalog-toolbar') && document.querySelector('.poster-grid .poster-card')", 'Films'); await sleep(300)
+  await gapBetween('.catalog-toolbar > :first-child', '.catalog-toolbar > :nth-child(2)', 'x', 'Space between the filters')
+  await picture('films')
+  await click('[data-nav-id=nav-updates]'); await until("document.querySelector('.update-row:not(div)')", 'New episodes'); await picture('updates')
+  await click('[data-nav-id=nav-settings]'); await until("document.querySelector('.settings-screen')", 'Settings'); await sleep(300)
+  await gapBetween('.settings-group > :nth-child(2)', '.settings-group > :nth-child(3)', 'y', 'Space between the settings')
+  await picture('settings')
+  await click('[data-nav-id=nav-profile]'); await until("document.querySelector('.login-form')", 'the sign-in form'); await sleep(300)
+  await gapBetween('.login-form > :first-child', '.login-form > :nth-child(2)', 'y', 'Space between the sign-in fields')
+  await picture('profile')
+  assert.deepEqual(errors, [], 'The app has no script errors')
+  console.log('The app works in this Chrome.')
+} catch (error) { failed = error }
+browser.removeAllListeners('exit'); browser.kill(); server.close()
+await new Promise(resolve => setTimeout(resolve, 500))
+try { rmSync(profile, { recursive: true, force: true, maxRetries: 5 }) } catch { /* A folder for temporary files. */ }
+if (failed) console.error(failed)
+process.exit(failed ? 1 : 0)

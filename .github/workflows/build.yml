@@ -26,6 +26,7 @@ jobs:
       - run: npm ci
       - run: npm ci --ignore-scripts --omit=dev --prefix service
       - run: npm test
+      - run: npm run package:older
       - run: npm run package:ipk
       - name: Write the Homebrew Channel files
         run: node scripts/release.mjs "${TAG:-}"
@@ -47,9 +48,54 @@ jobs:
             artifacts/*.json
           if-no-files-found: error
 
+  # The oldest supported TVs: webOS 5 (Chrome 68, Node.js 8) and 6 (Chrome 79), and webOS 22 (Node.js 12).
+  older-tvs:
+    runs-on: ubuntu-22.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - run: npm ci --ignore-scripts --omit=dev --prefix service
+      - run: npm run package:older
+      - run: node scripts/older-service.mjs tests/older/service-entry.cjs build/older-check/check.cjs
+      - name: Install what Chrome 68 needs
+        run: sudo apt-get update -qq && sudo apt-get install -qq -y libgconf-2-4 libnss3 libxss1 libasound2 libgtk-3-0
+      - name: Use the app in Chrome 68 and 79
+        run: |
+          for revision in 555668 706915; do
+            curl -sSfo chrome.zip "https://storage.googleapis.com/chromium-browser-snapshots/Linux_x64/$revision/chrome-linux.zip"
+            unzip -q chrome.zip -d "chrome-$revision"
+            mkdir -p "shots/$revision"
+            node tests/older/chrome-check.mjs "chrome-$revision/chrome-linux/chrome" "shots/$revision"
+          done
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: older-tvs
+          path: shots/
+          if-no-files-found: ignore
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 12.21.0
+          package-manager-cache: false
+      - run: node tests/older/service-check.cjs build/package/service/service.js build/older-check/check.cjs
+        env:
+          CHECK_TLS: 1
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 8.12.0
+          package-manager-cache: false
+      - run: node tests/older/service-check.cjs build/package/service/service.js build/older-check/check.cjs
+        env:
+          CHECK_TLS: 1
+
   release:
     if: github.ref_type == 'tag'
-    needs: build
+    needs: [build, older-tvs]
     runs-on: ubuntu-latest
     permissions:
       contents: write

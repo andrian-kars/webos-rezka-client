@@ -1,6 +1,6 @@
 {
   "name": "webos-rezka-client",
-  "version": "0.11.0",
+  "version": "0.12.0",
   "private": true,
   "license": "MIT",
   "author": "andrian-kars (https://github.com/andrian-kars)",
@@ -12,6 +12,7 @@
     "test": "node --test tests/*.test.cjs tests/*.test.mjs",
     "test:e2e": "playwright test",
     "package:ipk": "npm run build && node scripts/package.mjs",
+    "package:older": "vue-tsc --noEmit && vite build --mode older && node scripts/postbuild.mjs && node scripts/package.mjs --older",
     "start:service": "node scripts/dev-service.cjs",
     "tv:signin": "node scripts/tv-signin.mjs"
   },
@@ -21,6 +22,8 @@
   "devDependencies": {
     "@playwright/test": "1.66.0",
     "@vitejs/plugin-vue": "6.1.1",
+    "postcss": "8.5.34",
+    "rolldown": "1.4.0",
     "typescript": "6.0.3",
     "vite": "8.4.2",
     "vue-tsc": "3.4.1"

@@ -16,7 +16,7 @@ Each step is one release and is done when it has tests, both languages and a che
 | 7 | Series schedule and bookmark lists | Medium | Built in 0.9.0, site and TV check left |
 | 8 | Comments | Medium | Built in 0.10.0, site and TV check left |
 | 9 | Releases and updates | Medium | Built in 0.11.0; the repository is still private |
-| 10 | Older TVs | Large | |
+| 10 | Older TVs | Large | Built in 0.12.0; GitHub tests it in Chrome 68 and 79, TV check left |
 
 ## Steps
 
@@ -58,7 +58,7 @@ Build and test on GitHub, publish the IPK with each release, tell the user in th
 
 ### 10. Older TVs
 
-A build for webOS 5 and 6 (Chrome 68 and 79); the current one targets Chrome 120. webOS 3 and 4 would need a separate app, so they are not planned.
+A second IPK for webOS 5 to 23, from the same source: older browsers (Chrome 68 and later) and an older Node.js (8 and later). webOS 3 and 4 would need a separate app, so they are not planned.
 
 ## Already here
 
