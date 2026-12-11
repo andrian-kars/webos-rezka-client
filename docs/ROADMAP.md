@@ -12,7 +12,7 @@ Each step is one release and is done when it has tests, both languages and a che
 | 3 | Collections | Medium | Built in 0.5.0, works on the TV |
 | 4 | Player settings | Medium | Built in 0.6.0, works on the TV except subtitles (check 0.7.2) |
 | 5 | Settings screen | Medium | Built in 0.7.0, works on the TV |
-| 6 | Better search | Medium | |
+| 6 | Better search | Medium | Built in 0.8.0, site and TV check left |
 | 7 | Series schedule and bookmark lists | Medium | |
 | 8 | Comments | Medium | |
 | 9 | Releases and updates | Medium | |
@@ -42,7 +42,7 @@ One place for language, default quality, clock, cards per row and the mirror, wi
 
 ### 6. Better search
 
-Suggestions while typing, and filters by type, genre and year.
+Suggestions while typing, and filters by type, genre and year. The site's search has no filters, so the app filters the results it has loaded.
 
 ### 7. Series schedule and bookmark lists
 

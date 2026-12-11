@@ -5,7 +5,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const { createProvider } = require('../service/provider.cjs');
 const { createFixtureProvider } = require('../scripts/fixture-provider.cjs');
-const { parsePage, parseDetails, parseStreams, parseAccount, parseBookmarkLists } = require('../service/parsers.cjs');
+const { parsePage, parseDetails, parseStreams, parseAccount, parseBookmarkLists, parseSuggestions } = require('../service/parsers.cjs');
 const fixture = name => fs.readFileSync(path.join(__dirname, 'fixtures/provider', `${name}.html`), 'utf8');
 const mirror = 'https://rezka.ag';
 const contentUrl = `${mirror}/series/drama/42-fixture.html`;
@@ -270,6 +270,32 @@ test('provider bounds input and rejects arbitrary content URLs before requesting
   await assert.rejects(provider.dispatch('catalog', { page: Infinity }), failCode('INVALID_INPUT'));
   await assert.rejects(provider.dispatch('unknown', {}), failCode('UNKNOWN_METHOD'));
   assert.equal(calls.length, 0);
+});
+
+const suggestionList = items => `<div class="b-search__section_title">Найдено</div><ul class="b-search__section_list">${items.join('')}</ul><a class="b-search__live_all" href="/search/?q=x">Все результаты</a>`;
+test('suggestions read the title, the original title and year, and the rating', () => {
+  const html = suggestionList([
+    `<li><a href="${mirror}/films/fiction/31409-dyuna-2021.html"><span class="enty">Дюна</span> (Dune: Part One, 2021) <span class="rating"><i class="hd-tooltip"></i>7.95</span></a></li>`,
+    '<li><a href="/series/drama/9-dyuna.html"><span class="enty">Дюна &amp; Ко</span></a></li>',
+    '<li><a href="https://evil.example/films/8-x.html"><span class="enty">Evil</span></a></li>',
+    '<li><a href="/films/fiction/31409-dyuna-2021.html"><span class="enty">Дюна</span></a></li>',
+    '<li><a href="/films/7-x.html"></a></li>',
+  ]);
+  assert.deepEqual(parseSuggestions(html, mirror).items, [
+    { id: '31409', url: mirror + '/films/fiction/31409-dyuna-2021.html', title: 'Дюна', type: 'movie', meta: 'Dune: Part One, 2021', rating: '7.95' },
+    { id: '9', url: mirror + '/series/drama/9-dyuna.html', title: 'Дюна & Ко', type: 'series' },
+  ]);
+  for (const empty of ['', '<div>Ничего не найдено</div>']) assert.deepEqual(parseSuggestions(empty, mirror), { items: [] });
+  assert.equal(parseSuggestions(suggestionList(Array.from({ length: 20 }, (_, id) => `<li><a href="/films/${id + 1}-x.html"><span class="enty">T</span></a></li>`)), mirror).items.length, 8);
+});
+test('suggestions are asked for in the same way as on the site', async () => {
+  const { provider, calls } = setup([suggestionList([]), '<div>Ничего не найдено</div>']);
+  assert.deepEqual(await provider.dispatch('suggest', { query: ' дюна ' }), { items: [] });
+  assert.equal(calls[0].url, '/engine/ajax/search.php');
+  assert.deepEqual([calls[0].method, calls[0].form], ['POST', { q: 'дюна' }]);
+  assert.deepEqual(await provider.dispatch('suggest', { query: 'нет' }), { items: [] });
+  for (const query of ['', '  ', 'x'.repeat(201), 5]) await assert.rejects(provider.dispatch('suggest', { query }), failCode('INVALID_INPUT'));
+  assert.equal(calls.length, 2);
 });
 
 test('catalog and search build bounded encoded paths', async () => {

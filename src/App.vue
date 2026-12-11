@@ -32,6 +32,7 @@ const status = ref<Status | null>(null);
 const visibleWarnings = computed(() => status.value?.warnings?.filter(warning => !/position|sync/i.test(warning)).map(serviceText) || []);
 const accountName = computed(() => status.value?.account?.name === 'HDRezka user' ? t('Profile') : status.value?.account?.name || t('Profile'));
 const categories = [{ id: 'films', label: 'Films', icon: 'film' }, { id: 'series', label: 'Series', icon: 'series' }, { id: 'cartoons', label: 'Cartoons', icon: 'cartoons' }, { id: 'animation', label: 'Anime', icon: 'anime' }] as const;
+const categoryNames: Record<string, string> = { ...Object.fromEntries(categories.map(item => [item.id, item.label])), show: 'TV shows' };
 const catalogGenres = computed(() => {
   const slugs = genreData.categories[route.value.category as keyof typeof genreData.categories] || [];
   const genres = slugs.map(value => ({ value, label: t(genreData.names[value as keyof typeof genreData.names]) })).sort((a, b) => a.label.localeCompare(b.label, language.value));
@@ -74,6 +75,25 @@ const screenError = ref('');
 const query = ref('');
 const searchedQuery = ref('');
 const searchHistory = ref<string[]>([]);
+const suggestions = ref<Content[]>([]);
+// Search results are filtered here, by what their links and descriptions say: the site's search has no filters.
+const facets = {
+  category: { label: 'Type', all: 'All types', of: (item: Content) => { const id = new URL(item.url).pathname.split('/')[1]!; return categoryNames[id] ? id : ''; }, name: (value: string) => t(categoryNames[value]!) },
+  genre: { label: 'Genre', all: 'All genres', of: (item: Content) => { const parts = new URL(item.url).pathname.split('/'); return parts.length > 3 && parts[2]! in genreData.names ? parts[2]! : ''; }, name: (value: string) => t(genreData.names[value as keyof typeof genreData.names]) },
+  year: { label: 'Year', all: 'All years', of: (item: Content) => item.meta?.match(/(?:19|20)\d{2}/)?.[0] || '', name: (value: string) => value },
+};
+type Facet = keyof typeof facets;
+const facetNames = Object.keys(facets) as Facet[];
+const searchFilters = reactive<Record<Facet, string>>({ category: '', genre: '', year: '' });
+const filtering = computed(() => route.value.name === 'search' && facetNames.some(name => searchFilters[name]));
+const matchesFilters = (item: Content, except?: Facet) => facetNames.every(name => name === except || !searchFilters[name] || facets[name].of(item) === searchFilters[name]);
+const shownCards = computed(() => filtering.value ? cards.value.filter(item => matchesFilters(item)) : cards.value);
+const searchFacets = computed(() => route.value.name !== 'search' ? [] : facetNames.map(name => {
+  const values = new Set(cards.value.filter(item => matchesFilters(item, name)).map(facets[name].of).filter(Boolean));
+  if (searchFilters[name]) values.add(searchFilters[name]);
+  const options = [...values].map(value => ({ value, label: facets[name].name(value) })).sort((a, b) => name === 'year' ? Number(b.value) - Number(a.value) : a.label.localeCompare(b.label, language.value));
+  return { name, label: t(facets[name].label), options: [{ value: '', label: t(facets[name].all) }, ...options] };
+}).filter(facet => facet.options.length > 2 || searchFilters[facet.name]));
 const lists = ref<BookmarkList[]>([]);
 const selectedList = ref('');
 const listsError = ref('');
@@ -290,7 +310,7 @@ async function applyStatus(value: Status) {
     cards.value = []; lists.value = []; selectedList.value = ''; details.value = undefined; person.value = undefined; detailSummary.value = undefined; requestedContinue = undefined;
     translator.value = ''; selectedSeason.value = 1; selectedEpisode.value = undefined; selectedScheduleSeason.value = undefined; scheduleExpanded.value = false; partsExpanded.value = false;
     partRatingPending.clear(); partRatingAttempted.clear();
-    query.value = ''; searchedQuery.value = ''; page.value = 1; hasMore.value = false; loadMoreFailed.value = false;
+    query.value = ''; searchedQuery.value = ''; suggestions.value = []; page.value = 1; hasMore.value = false; loadMoreFailed.value = false;
     loading.value = false; screenError.value = ''; listsError.value = ''; detailBookmarked.value = undefined; confirmedBookmarks.clear(); bookmarksComplete.value = false;
     watchedPending.clear(); watchedDesired.clear(); watchedFailures.clear(); watchedNote.value = '';
     episodeRetry = undefined; episodeSyncError.value = '';
@@ -425,9 +445,10 @@ async function loadRoute(restoreAtStart = false) {
   } else if (route.value.name === 'search') {
     const searchRouteKey = routeKey(route.value);
     const cached = cache.get(routeKey(route.value));
-    if (cached && searchedQuery.value === query.value.trim()) { cards.value = cached.items; page.value = cached.page; hasMore.value = cached.hasMore; loading.value = false; await restoreFocus(); maybeLoadMore(); return; }
+    if (cached && searchedQuery.value && searchedQuery.value === query.value.trim()) { cards.value = cached.items; page.value = cached.page; hasMore.value = cached.hasMore; loading.value = false; await restoreFocus(); maybeLoadMore(); return; }
     cards.value = []; hasMore.value = false;
     const restoredSearchTarget = await restoreFocus();
+    if (suggestions.value.length) return;
     if (query.value.trim()) await search();
     if (restoreAtStart && !restoredSearchTarget && inputAtStart === inputVersion && routeKey(route.value) === searchRouteKey) await restoreFocus();
     return;
@@ -496,7 +517,8 @@ async function loadCards(more = false, version = requestVersion) {
 }
 function maybeLoadMore() {
   const root = scroller.value;
-  if (!root || !['catalog', 'collections', 'search', 'bookmarks'].includes(route.value.name) || loading.value || screenError.value || !hasMore.value || cards.value.length >= 200) return;
+  // A filtered list may stay short however much is loaded, so then the user asks for more.
+  if (!root || filtering.value || !['catalog', 'collections', 'search', 'bookmarks'].includes(route.value.name) || loading.value || screenError.value || !hasMore.value || cards.value.length >= 200) return;
   if (root.scrollHeight - root.scrollTop - root.clientHeight <= root.clientHeight * .6) void loadCards(true);
 }
 function retryCards() {
@@ -507,6 +529,7 @@ function retryCards() {
 }
 async function search(remember = false) {
   if (searchTimer) clearTimeout(searchTimer);
+  clearSearchFilters(); suggestions.value = [];
   const version = beginRequest(); searchedQuery.value = query.value.trim(); cards.value = []; screenError.value = ''; hasMore.value = false; loadMoreFailed.value = false;
   if (!searchedQuery.value) { loading.value = false; return; }
   if (remember) rememberSearch(searchedQuery.value);
@@ -518,8 +541,10 @@ function focusSearchElement(event: KeyboardEvent, selector: string) {
   if (!target) return;
   event.preventDefault(); event.stopPropagation(); target.focus({ preventScroll: true });
 }
+const belowSearch = '.search-suggestion,.search-history-query,.search-filters .tv-select-trigger,.poster-grid .poster-card';
+const belowHistory = '.search-filters .tv-select-trigger,.poster-grid .poster-card';
 function navigateSearchInput(event: KeyboardEvent) {
-  if (event.key === 'ArrowDown') { focusSearchElement(event, '.search-history-query,.poster-grid .poster-card'); return; }
+  if (event.key === 'ArrowDown') { focusSearchElement(event, belowSearch); return; }
   const input = event.currentTarget as HTMLInputElement;
   if (event.key === 'ArrowRight' && input.selectionStart === input.value.length && input.selectionEnd === input.value.length) focusSearchElement(event, '[data-nav-id="search-submit"]');
 }
@@ -528,11 +553,29 @@ function navigateSearchHistory(event: KeyboardEvent) {
   const items = [...document.querySelectorAll<HTMLElement>('.search-history-query')];
   const index = items.indexOf(current);
   if (event.key === 'ArrowUp') focusSearchElement(event, '[data-nav-id="search-submit"]');
-  else if (event.key === 'ArrowDown') focusSearchElement(event, '.poster-grid .poster-card');
+  else if (event.key === 'ArrowDown') focusSearchElement(event, belowHistory);
   else if (event.key === 'ArrowRight') focusSearchElement(event, index < items.length - 1 ? `.search-history-query:nth-child(${index + 2})` : '[data-nav-id="search-clear"]');
   else if (event.key === 'ArrowLeft' && index > 0) focusSearchElement(event, `.search-history-query:nth-child(${index})`);
 }
-function scheduleSearch() { if (searchTimer) clearTimeout(searchTimer); beginRequest(); searchTimer = setTimeout(() => { if (route.value.name === 'search') void search(); }, 350); }
+function clearSearchFilters() { facetNames.forEach(name => { searchFilters[name] = ''; }); }
+function filterSearch(name: Facet, value: string) { searchFilters[name] = value; void nextTick(maybeLoadMore); }
+function leaveSearchFilters(event: KeyboardEvent) { focusSearchElement(event, document.querySelector('.search-history-query') ? '.search-history-query' : '[data-nav-id="search-submit"]'); }
+// Typing only asks for suggestions; the full search waits for Find.
+function scheduleSuggestions() {
+  if (searchTimer) clearTimeout(searchTimer);
+  beginRequest(); clearSearchFilters();
+  searchedQuery.value = ''; cards.value = []; hasMore.value = false; loading.value = false; screenError.value = ''; loadMoreFailed.value = false;
+  if (query.value.trim().length < 2) { suggestions.value = []; return; }
+  searchTimer = setTimeout(() => { if (route.value.name === 'search') void suggest(); }, 500);
+}
+async function suggest() {
+  const version = beginRequest();
+  try {
+    const result = await api.call('suggest', { query: query.value.trim() }, { signal: screenController.signal });
+    if (version === requestVersion) suggestions.value = result.items;
+  } catch { if (version === requestVersion) suggestions.value = []; /* Find still works, and reports what is wrong. */ }
+}
+function openSuggestion(item: Content) { rememberSearch(item.title); void openContent(item); }
 async function loadLists() {
   listsError.value = '';
   const version = accountVersion;
@@ -837,11 +880,14 @@ onBeforeUnmount(() => {
       <div v-if="watchedPending.size || watchedNote || watchedError" class="sync-notice" :class="{ failed: !!watchedError }" role="status"><span>{{ watchedError || (watchedPending.size ? t('Updating watched marks…') : watchedNote) }}</span><button v-if="watchedError" @click="retryWatched">{{ t('Retry marks') }}</button><button v-else-if="!watchedPending.size" @click="watchedNote = ''" :aria-label="t('Close the watched episodes notification')">×</button></div>
       <template v-if="route.name === 'home'"><section v-for="shelf in visibleShelves" :key="shelf.id" class="shelf"><div class="section-heading"><div><h2>{{ t(shelf.title) }}</h2><p>{{ t(shelf.subtitle) }}</p></div></div><SkeletonView v-if="shelf.loading && !shelf.items.length" kind="shelves" /><div v-if="shelf.error" class="empty-state compact" role="alert"><p>{{ shelf.error }}</p><button @click="loadShelf(shelf)">{{ t('Retry') }}</button></div><div v-else-if="!shelf.loading && !shelf.items.length" class="empty-state compact"><span aria-hidden="true">{{ shelf.id === 'continue' ? '▷' : '＋' }}</span><div><h3>{{ t(shelf.id === 'continue' ? 'Your history starts with the first film' : shelf.id === 'bookmarks' ? 'Your future favourites' : 'Nothing here yet') }}</h3><p>{{ t(shelf.id === 'continue' ? 'Items from your account will appear here.' : shelf.id === 'bookmarks' ? 'Add films and series to your lists from their pages.' : 'Try refreshing this section a little later.') }}</p></div></div><div v-if="shelf.items.length" class="poster-row"><PosterCard v-for="item in shelf.items" :key="item.id" :item="item" :context="shelf.id" @select="openContent" /></div></section></template>
       <template v-else-if="route.name === 'search' || route.name === 'catalog' || route.name === 'collections' || route.name === 'bookmarks'">
-        <template v-if="route.name === 'search'"><form class="search-form" @submit.prevent="search(true)"><label class="sr-only" for="search-query">{{ t('Film or series title') }}</label><input id="search-query" v-model="query" name="query" data-nav-id="search-input" data-autofocus :placeholder="t('Film or series title…')" type="search" autocomplete="off" @input="scheduleSearch" @keydown="navigateSearchInput" /><button class="primary" data-nav-id="search-submit" type="submit" @keydown.left="focusSearchElement($event, '#search-query')" @keydown.down="focusSearchElement($event, '.search-history-query,.poster-grid .poster-card')">{{ t('Find') }}</button></form><section v-if="searchHistory.length" class="search-history" role="region" :aria-label="t('Recent searches')"><div class="search-history-heading"><span>{{ t('Recent searches') }}</span><button class="quiet" data-nav-id="search-clear" type="button" @click="clearSearchHistory" @keydown.up="focusSearchElement($event, '[data-nav-id=search-submit]')" @keydown.left="focusSearchElement($event, '.search-history-query:last-child')" @keydown.down="focusSearchElement($event, '.poster-grid .poster-card')">{{ t('Clear') }}</button></div><div class="search-history-items"><button v-for="item in searchHistory" :key="item" class="search-history-query" type="button" @click="repeatSearch(item)" @keydown="navigateSearchHistory">{{ item }}</button></div></section></template>
+        <template v-if="route.name === 'search'"><form class="search-form" @submit.prevent="search(true)"><label class="sr-only" for="search-query">{{ t('Film or series title') }}</label><input id="search-query" v-model="query" name="query" data-nav-id="search-input" data-autofocus :placeholder="t('Film or series title…')" type="search" autocomplete="off" @input="scheduleSuggestions" @keydown="navigateSearchInput" /><button class="primary" data-nav-id="search-submit" type="submit" @keydown.left="focusSearchElement($event, '#search-query')" @keydown.down="focusSearchElement($event, belowSearch)">{{ t('Find') }}</button></form>
+          <section v-if="suggestions.length" class="search-suggestions" role="region" :aria-label="t('Suggestions')"><button v-for="(item, index) in suggestions" :key="item.id" class="search-suggestion" :data-nav-id="`suggest-${item.id}`" type="button" @click="openSuggestion(item)" @keydown.up="index === 0 && focusSearchElement($event, '[data-nav-id=search-submit]')"><span class="search-suggestion-title">{{ item.title }}</span><span class="search-suggestion-meta">{{ [facets.category.of(item) && facets.category.name(facets.category.of(item)), item.meta].filter(Boolean).join(' · ') }}</span><span v-if="item.rating" class="search-suggestion-rating">{{ item.rating }}</span></button></section>
+          <section v-if="searchHistory.length && !suggestions.length" class="search-history" role="region" :aria-label="t('Recent searches')"><div class="search-history-heading"><span>{{ t('Recent searches') }}</span><button class="quiet" data-nav-id="search-clear" type="button" @click="clearSearchHistory" @keydown.up="focusSearchElement($event, '[data-nav-id=search-submit]')" @keydown.left="focusSearchElement($event, '.search-history-query:last-child')" @keydown.down="focusSearchElement($event, belowHistory)">{{ t('Clear') }}</button></div><div class="search-history-items"><button v-for="item in searchHistory" :key="item" class="search-history-query" type="button" @click="repeatSearch(item)" @keydown="navigateSearchHistory">{{ item }}</button></div></section>
+          <div v-if="searchFacets.length" class="bookmarks-toolbar catalog-toolbar search-filters" @keydown.up="leaveSearchFilters"><TvSelect v-for="facet in searchFacets" :key="facet.name" :label="facet.label" :model-value="searchFilters[facet.name]" :options="facet.options" @change="filterSearch(facet.name, String($event))" /></div></template>
         <div v-if="route.name === 'bookmarks'" class="bookmarks-toolbar"><TvSelect :label="t('Account list')" :model-value="selectedList" :options="[{ value: '', label: t('All bookmarks') }, ...lists.map(list => ({ value: list.id, label: `${list.name}${list.count === undefined ? '' : ` (${list.count})`}` }))]" @update:model-value="selectedList = String($event)" @change="loadCards(false, beginRequest())" /><p v-if="listsError" class="error-text" role="alert">{{ listsError }}</p></div>
         <div v-if="route.name === 'catalog'" class="bookmarks-toolbar catalog-toolbar"><TvSelect v-if="!route.collection" :label="t('Genre')" :model-value="route.genre || ''" :options="catalogGenres" @change="filterCatalog({ genre: String($event) })" /><TvSelect :label="t('Sort by')" :model-value="route.sort || 'new'" :options="catalogSorts" @change="filterCatalog({ sort: $event as CatalogSort })" /><TvSelect v-if="route.sort === 'best'" :label="t('Year')" :model-value="route.year || 0" :options="catalogYears" @change="filterCatalog({ year: Number($event) || undefined })" /></div>
         <p v-if="cards.length >= 200" class="muted">{{ t(route.name === 'search' ? 'Showing the first 200 results. Refine your search.' : 'Showing the first 200 items.') }}</p>
-        <SkeletonView v-if="loading && !cards.length" kind="grid" :count="preferences.cards * 2" /><div v-if="screenError && !cards.length" class="error-box" role="alert"><p>{{ screenError }}</p><button @click="retryCards">{{ t('Retry') }}</button></div><p v-if="!cards.length && !loading && !screenError && (route.name !== 'search' || searchedQuery)" class="empty-message" role="status">{{ t('Nothing found') }}</p><div class="poster-grid" :aria-busy="loading"><PosterCard v-for="item in cards" :key="item.id" :item="item" :context="route.name" @select="openContent" /></div><SkeletonView v-if="loading && cards.length" kind="grid" :count="preferences.cards" /><div v-if="screenError && cards.length" class="pagination-error" role="alert"><span>{{ screenError }}</span><button @click="retryCards">{{ t('Retry') }}</button></div><span v-if="loading" class="sr-only" role="status">{{ t(cards.length ? 'Loading more…' : 'Loading results…') }}</span>
+        <SkeletonView v-if="loading && !cards.length" kind="grid" :count="preferences.cards * 2" /><div v-if="screenError && !cards.length" class="error-box" role="alert"><p>{{ screenError }}</p><button @click="retryCards">{{ t('Retry') }}</button></div><p v-if="!shownCards.length && !loading && !screenError && (route.name !== 'search' || searchedQuery)" class="empty-message" role="status">{{ t('Nothing found') }}</p><div class="poster-grid" :aria-busy="loading"><PosterCard v-for="item in shownCards" :key="item.id" :item="item" :context="route.name" @select="openContent" /></div><SkeletonView v-if="loading && cards.length" kind="grid" :count="preferences.cards" /><div v-if="screenError && cards.length" class="pagination-error" role="alert"><span>{{ screenError }}</span><button @click="retryCards">{{ t('Retry') }}</button></div><button v-if="filtering && hasMore && !screenError" class="quiet search-more" data-nav-id="search-more" type="button" @click="loadCards(true)">{{ t('Look through more results') }}</button><span v-if="loading" class="sr-only" role="status">{{ t(cards.length ? 'Loading more…' : 'Loading results…') }}</span>
       </template>
       <template v-else-if="route.name === 'details'">
         <SkeletonView v-if="loading && !details" kind="details" />

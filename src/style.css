@@ -187,6 +187,10 @@ button:focus-visible,input:focus-visible,summary:focus-visible,[tabindex]:focus-
 @keyframes skeleton-pulse{0%,100%{opacity:.55}50%{opacity:.85}}
 @media(prefers-reduced-motion:reduce){.skeleton-block{animation:none}}
 .search-form{max-width:48rem}
+.search-suggestions{max-width:48rem;margin:-.25rem 0 1.25rem;border-block:1px solid #30363c}
+.search-suggestion{display:grid;grid-template-columns:minmax(0,1fr) 3rem;gap:.1rem 1rem;align-items:center;width:100%;min-height:3.6rem;padding:.5rem .8rem;border:0;border-bottom:1px solid #2b3137;border-radius:0;background:transparent;text-align:left}.search-suggestion:last-child{border-bottom:0}.search-suggestion:hover{background:#20262b}.search-suggestion:focus-visible{outline:3px solid var(--accent);outline-offset:-3px;background:#20262b}
+.search-suggestion-title,.search-suggestion-meta{overflow:hidden;white-space:nowrap;text-overflow:ellipsis}.search-suggestion-meta{grid-row:2;color:var(--muted);font-size:.72rem}.search-suggestion-rating{grid-column:2;grid-row:1/3;text-align:right;font-size:.8rem}
+.search-more{margin-top:1.2rem}
 .search-history{max-width:48rem;margin:-.25rem 0 1.25rem}
 .search-history-heading{display:flex;align-items:center;justify-content:space-between;gap:1rem;color:var(--muted);font-size:.72rem;margin-bottom:.6rem}
 .search-history-heading .quiet{min-height:2rem;padding:.25rem .4rem;font-size:.68rem}
@@ -195,7 +199,7 @@ button:focus-visible,input:focus-visible,summary:focus-visible,[tabindex]:focus-
 .bookmarks-toolbar{display:flex;align-items:end;gap:1rem;flex-wrap:wrap;margin-bottom:1.5rem;max-width:26rem}
 .bookmarks-toolbar>.tv-select{min-width:18rem;flex:1}
 .collections-screen .poster-grid{grid-template-columns:repeat(4,minmax(0,1fr))}.collections-screen .poster-image{aspect-ratio:26/15}
-.catalog-toolbar{max-width:62rem}.catalog-toolbar>.tv-select{flex:0 1 20rem}
+.catalog-toolbar{max-width:62rem}.catalog-toolbar>.tv-select{flex:1 1 14rem;min-width:14rem;max-width:20rem}
 .empty-message{color:var(--muted);font-size:.9rem;padding:1.4rem 0}
 .pagination-error{display:flex;align-items:center;justify-content:center;gap:1rem;color:#f7ccb6;font-size:.78rem;padding:1.2rem 0}.pagination-error button{min-height:2.4rem;padding:.45rem .8rem;font-size:.74rem}
 @media(max-width:720px){.bookmarks-toolbar{max-width:none}.bookmarks-toolbar>.tv-select{min-width:0;width:100%}}

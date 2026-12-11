@@ -119,6 +119,23 @@ function parsePage(html, mirror, page) {
   const items = usable(nodes, node => parseContentCard(node, mirror));
   return { items, page, hasMore: hasMore(root, page, items.length) };
 }
+// The short list that the site shows under its search field while typing.
+function parseSuggestions(html, mirror) {
+  const seen = new Set();
+  const items = parse(html).querySelectorAll('.b-search__section_list li a').flatMap(link => {
+    const title = clean(link.querySelector('.enty'));
+    let url;
+    try { url = contentUrl(attr(link, 'href'), mirror, true); } catch { return []; }
+    const id = url.match(/\/(\d+)-[^/]+\.html$/)[1];
+    if (!title || seen.has(id)) return [];
+    seen.add(id);
+    const rating = clean(link.querySelector('.rating'));
+    // The rest is the original title and year in brackets.
+    const meta = clean(link).replace(title, '').replace(rating, '').trim().replace(/^\((.*)\)$/, '$1').trim();
+    return [{ id, url, title, type: url.includes('/series/') ? 'series' : 'movie', ...(meta ? { meta } : {}), ...(rating ? { rating } : {}) }];
+  });
+  return { items: items.slice(0, 8) };
+}
 function parseCollections(html, mirror, page) {
   const list = siteDocument(html).querySelector('.b-content__collections_list');
   if (!list) throw fail('UNSUPPORTED_PROTOCOL', 'The collections were not recognised.');
@@ -471,7 +488,7 @@ function parseContinue(html, mirror) {
     return { id, url, title: clean(link), poster: mediaUrl(attr(link, 'data-cover_url'), mirror), meta: meta || undefined, type, ...(status ? { status } : {}), progress: { id, url, position: null, completed: node.classList.contains('watched-row'), ...(selection ? { translatorId: selection[1], season: Number(selection[2]), episode: Number(selection[3]) } : episode ? { season: Number(episode[1]), episode: Number(episode[2]) } : {}), ...(numeric(saveId) ? { saveId } : {}) } };
   });
 }
-module.exports = { fail, document, pageSummary, siteDocument, isSignInPage, contentUrl, personUrl, parseAccount, parseAccountName, parsePage, parseCollections, parseDetails, parsePerson, parseQuickRating, parseTrailer, parseEpisodes, parseWatched, applyWatched, translatorSelection, parseStreams, subtitleText, parseBookmarkLists, parseContinue };
+module.exports = { fail, document, pageSummary, siteDocument, isSignInPage, contentUrl, personUrl, parseAccount, parseAccountName, parsePage, parseCollections, parseSuggestions, parseDetails, parsePerson, parseQuickRating, parseTrailer, parseEpisodes, parseWatched, applyWatched, translatorSelection, parseStreams, subtitleText, parseBookmarkLists, parseContinue };
 
 /*
 MIT License — ndenissov/HDRezka

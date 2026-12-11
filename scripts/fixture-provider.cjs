@@ -54,6 +54,7 @@ function createFixtureProvider() {
       case 'search':
         if (params.query === 'slow') await new Promise(resolve => setTimeout(resolve, 500));
         return page(params.query === 'slow' ? [items[0]] : items.filter(item => item.title.toLowerCase().includes(params.query.toLowerCase())));
+      case 'suggest': return { items: items.filter(item => item.title.toLowerCase().includes(params.query.toLowerCase())) };
       case 'details': {
         const item = items.find(item => item.url === params.url) || items[0];
         return { ...item, description: 'Локальные тестовые данные для проверки навигации, плеера и синхронизации. Это не реальный каталог HDRezka.', translators: [{ id: '1', name: 'Тестовая озвучка' }, { id: '2', name: 'Оригинал' }], episodes: item.type === 'series' ? [1, 2, 3].map(episode => ({ season: 1, episode, title: `Эпизод ${episode}`, watched: !!state.account && !!state.watched[`${item.id}:1:${episode}`] })) : [], year: '2026', genres: ['Тест'], duration: '2 мин', ...facts[item.id], ...extras[item.id], selectedTranslatorId: '1' };

@@ -115,6 +115,10 @@ function createProvider({ transport, progressFile, progress, lookup = dnsLookup 
       else quickRatingQueue.push(run);
     });
   }
+  function searchText(value) {
+    if (typeof value !== 'string' || value.trim().length < 1 || value.length > 200) throw p.fail('INVALID_INPUT', 'Enter a search of up to 200 characters.');
+    return value.trim();
+  }
   const invalidateSession = () => { sessionEpoch++; subtitleURLs.clear(); verifiedAccount = null; verifiedContext = null; confirmedEpisode = null; };
   const sessionContext = () => ({ epoch: sessionEpoch, generation: transport.generation, mirror: transport.mirror });
   const isCurrentSession = context => context && context.epoch === sessionEpoch && context.generation === transport.generation && context.mirror === transport.mirror;
@@ -302,10 +306,13 @@ function createProvider({ transport, progressFile, progress, lookup = dnsLookup 
         const page = pageNumber(params.page);
         return p.parseCollections(await request(listingPath('/collections/', page)), transport.mirror, page);
       }
+      case 'suggest': {
+        const q = searchText(params.query);
+        return p.parseSuggestions(await request('/engine/ajax/search.php', { method: 'POST', form: { q }, headers: { 'X-Requested-With': 'XMLHttpRequest', Referer: transport.mirror + '/' } }), transport.mirror);
+      }
       case 'search': {
-        const page = pageNumber(params.page);
-        if (typeof params.query !== 'string' || params.query.trim().length < 1 || params.query.length > 200) throw p.fail('INVALID_INPUT', 'Enter a search of up to 200 characters.');
-        const query = new URLSearchParams({ do: 'search', subaction: 'search', q: params.query.trim(), page: String(page) });
+        const page = pageNumber(params.page), q = searchText(params.query);
+        const query = new URLSearchParams({ do: 'search', subaction: 'search', q, page: String(page) });
         return p.parsePage(await request(`/search/?${query}`), transport.mirror, page);
       }
       case 'details': {

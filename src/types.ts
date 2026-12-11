@@ -32,6 +32,7 @@ export interface Methods {
   collections: { params: { page?: number }; result: Page }
   catalog: { params: { category?: string; collection?: string; genre?: string; sort?: CatalogSort; year?: number; page?: number }; result: Page }
   search: { params: { query: string; page?: number }; result: Page }
+  suggest: { params: { query: string }; result: { items: Content[] } }
   details: { params: { url: string; translatorId?: string }; result: Details }
   person: { params: { url: string }; result: PersonDetails }
   partRatings: { params: { parts: { id: string; url: string }[] }; result: { ratings: { id: string; score: string; votes?: string }[] } }
