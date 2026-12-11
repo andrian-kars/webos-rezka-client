@@ -251,3 +251,61 @@ button:focus-visible,input:focus-visible,summary:focus-visible,[tabindex]:focus-
 .section-heading .see-all{margin-left:1rem;margin-right:auto;min-height:2.2rem;padding:.35rem .8rem;font-size:.82rem;color:var(--muted)}
 .section-heading .see-all:disabled{visibility:hidden}
 .rating{font-size:.78rem;padding:.2rem .45rem}
+/* Slim sidebar: only icons while you browse; it opens over the page when it has the focus or the pointer. */
+.app-shell{position:relative;grid-template-columns:5rem minmax(0,1fr)}
+.app-shell>.content-area{grid-column:2;position:relative;z-index:1;background:transparent}
+.sidebar{position:absolute;top:0;bottom:0;left:0;z-index:20;width:5rem;overflow:hidden;padding:1.75rem .95rem 1.3rem;transition:width 220ms cubic-bezier(.2,.7,.2,1),box-shadow 220ms ease-out}
+.sidebar:focus-within,.sidebar:hover:not(.resting){width:15rem;box-shadow:1.5rem 0 3.5rem #000c}
+.sidebar .wordmark{padding-left:.95rem}
+.sidebar nav{overflow-x:hidden}
+.sidebar .nav-text,.sidebar .wordmark-text,.sidebar .profile-summary,.sidebar .nav-label{transition:opacity 160ms ease-out}
+.sidebar:not(:focus-within):not(:hover) .nav-text,
+.sidebar.resting:not(:focus-within) .nav-text,.sidebar:not(:focus-within):not(:hover) .wordmark-text,.sidebar.resting:not(:focus-within) .wordmark-text,.sidebar:not(:focus-within):not(:hover) .profile-summary,.sidebar.resting:not(:focus-within) .profile-summary{opacity:0}
+.sidebar .nav-label{position:relative;white-space:nowrap}
+.sidebar .nav-label::after{content:'';position:absolute;left:.1rem;top:50%;width:1.4rem;height:1px;background:#353c45;opacity:0;transition:opacity 160ms ease-out}
+.sidebar:not(:focus-within):not(:hover) .nav-label,
+.sidebar.resting:not(:focus-within) .nav-label{color:transparent}
+.sidebar:not(:focus-within):not(:hover) .nav-label::after,
+.sidebar.resting:not(:focus-within) .nav-label::after{opacity:1}
+.sidebar:not(:focus-within):not(:hover) .nav-badge,
+.sidebar.resting:not(:focus-within) .nav-badge{position:absolute;left:1.85rem;top:.45rem;width:.55rem;height:.55rem;min-width:0;padding:0;font-size:0;border:2px solid #15191d}
+.sidebar-footer .sidebar-account{margin:0 .1rem;position:relative}
+.sidebar-footer .clock{display:block;width:3.1rem;margin:0 0 .5rem;text-align:center;font-size:.8rem;color:var(--muted);font-variant-numeric:tabular-nums;letter-spacing:0}
+.sidebar:not(:focus-within):not(:hover) .save-retry-icon,
+.sidebar.resting:not(:focus-within) .save-retry-icon{position:absolute;left:1.55rem;top:.2rem;min-width:1.2rem;min-height:1.2rem;padding:.1rem;border-radius:50%;background:#3a2a1e}
+@media(prefers-reduced-motion:reduce){.sidebar,.sidebar .nav-text,.sidebar .wordmark-text,.sidebar .profile-summary,.sidebar .nav-label,.sidebar .nav-label::after{transition:none}
+}
+/* Backdrop: a soft, blurred glow from the poster in focus, or of the open title. */
+.ambient{position:absolute;top:0;right:0;bottom:0;left:0;z-index:0;overflow:hidden;pointer-events:none;background:#101216}
+.ambient-layer{position:absolute;top:0;right:0;width:24%;height:34%;transform-origin:100% 0;transform:scale(3.4);opacity:0;transition:opacity 700ms ease-out}
+.ambient-layer.shown{opacity:.5}
+.ambient.details .ambient-layer.shown{opacity:.7}
+.ambient-layer img{display:block;width:100%;height:100%;object-fit:cover;filter:blur(14px) saturate(1.35)}
+.ambient::after{content:'';position:absolute;top:0;right:0;bottom:0;left:0;background:linear-gradient(90deg,#101216 8%,#101216d9 38%,#10121640 100%),linear-gradient(0deg,#101216 0,#10121600 55%)}
+@media(prefers-reduced-motion:reduce){.ambient-layer{transition:none}
+}
+/* Posters: the one in focus comes forward; ratings read at a glance; titles without a poster still look designed. */
+.poster-card::before{content:'';position:absolute;top:0;left:0;right:0;padding-top:150%;border-radius:.45rem;box-shadow:0 1.2rem 2.4rem #000e;opacity:0;transform:scale(1.05);transition:opacity 200ms ease-out;pointer-events:none}
+.collections-screen .poster-card::before{padding-top:57.69%}
+.poster-image{transition:transform 200ms cubic-bezier(.2,.7,.2,1)}
+.poster-card:focus-visible .poster-image{transform:scale(1.05)}
+.poster-card:focus-visible::before{opacity:1}
+.poster-card .poster-title,.poster-card .poster-meta{position:relative}
+.sidebar .avatar{flex:none}
+.poster-image img.fade{opacity:0;transition:opacity 350ms ease-out}
+.poster-image img.fade.loaded{opacity:1}
+.poster-fallback.poster-fallback-title{flex-direction:column;padding:1rem .9rem;text-align:center;font-size:1rem;line-height:1.3;font-weight:650;color:#e6e9ec;overflow-wrap:anywhere}
+.poster-fallback-title>span{display:-webkit-box;-webkit-line-clamp:4;-webkit-box-orient:vertical;overflow:hidden}
+.poster-fallback-title>small{margin-top:.6rem;font-size:.66rem;font-weight:500;color:#ffffffa0;letter-spacing:.04em}
+.rating{display:flex;align-items:center;gap:.35rem;padding:.22rem .45rem;border:0;border-radius:.3rem;background:#0b0e0deb;box-shadow:0 .15rem .5rem #0008;color:#eef0f2;font-variant-numeric:tabular-nums;line-height:1.2}
+.rating-source{padding:.05rem .25rem;border-radius:.18rem;background:#f5c518;color:#111;font-size:.62rem;font-weight:900;letter-spacing:-.01em}
+.rating.high .rating-value{color:#a6e38f}
+.rating.low .rating-value{color:#ff9d8c}
+.poster-title.marquee{text-overflow:clip}
+.poster-title.marquee>span{display:inline-block;padding-right:1rem}
+@media(prefers-reduced-motion:reduce){.poster-image,.poster-card::before,.poster-image img.fade{transition:none}
+.poster-card:focus-visible .poster-image{transform:none}
+}
+/* Rows show a part of the next poster, so it is clear that there is more to the right. */
+@media(min-width:1101px){.poster-row{grid-auto-columns:calc((100% - var(--cards,5)*1rem)/(var(--cards,5) + 1.3))}
+}

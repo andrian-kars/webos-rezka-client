@@ -61,6 +61,7 @@ onBeforeUnmount(() => controller?.abort());
       <TvSelect class="language-select" :label="t('Language')" :model-value="language" :options="languages" @change="setLanguage($event as Language)" />
       <TvSelect :label="t('Cards per row')" :model-value="preferences.cards" :options="cardCounts.map(value => ({ value, label: String(value) }))" @change="set('cards', $event)" />
       <TvSelect :label="t('Ratings on posters')" :model-value="Number(preferences.posterRatings)" :options="switchOptions" @change="set('posterRatings', !!$event)" />
+      <TvSelect :label="t('Backdrop from posters')" :model-value="Number(preferences.backdrop)" :options="switchOptions" @change="set('backdrop', !!$event)" />
       <TvSelect :label="t('Clock')" :model-value="Number(preferences.clock)" :options="switchOptions" @change="set('clock', !!$event)" />
     </section>
     <section class="settings-group" :aria-label="t('Playback')"><h2>{{ t('Playback') }}</h2>

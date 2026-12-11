@@ -10,6 +10,7 @@ import VideoPlayer from './components/VideoPlayer.vue';
 import CommentsSection from './components/CommentsSection.vue';
 import SettingsScreen from './components/SettingsScreen.vue';
 import ClockText from './components/ClockText.vue';
+import AmbientBackdrop from './components/AmbientBackdrop.vue';
 import { readPreferences, savePreferences } from './preferences';
 import { imdbRating, learnRatings, lookUpRatings, ratingsOn, ratingSettled, ratingsPaused, wantImdb } from './ratings';
 import { savedMirror } from './service-store';
@@ -215,6 +216,25 @@ const playerOpen = ref(false);
 const playerRef = ref<InstanceType<typeof VideoPlayer>>();
 const preferences = reactive<Preferences>(readPreferences());
 watch(() => preferences.posterRatings, value => { ratingsOn.value = value; lookUpRatings(); }, { immediate: true });
+// The backdrop follows the poster in focus, after a short pause so that running along a row does not flicker it.
+const focusedPoster = ref('');
+// After a click with the pointer the menu folds away, even though the pointer still rests on it.
+const sidebarResting = ref(false);
+let posterTimer = 0;
+function followFocus(event: FocusEvent) {
+  const card = (event.target as HTMLElement | null)?.closest?.('.poster-card');
+  if (!card) return;
+  const src = card.querySelector('img')?.getAttribute('src') || '';
+  clearTimeout(posterTimer);
+  posterTimer = window.setTimeout(() => { focusedPoster.value = src; }, 280);
+}
+const ambientSrc = computed(() => {
+  if (!preferences.backdrop) return '';
+  if (route.value.name === 'details') return details.value?.poster || '';
+  if (route.value.name === 'person') return person.value?.photo || focusedPoster.value;
+  return ['home', 'catalog', 'search', 'collections', 'bookmarks', 'continue'].includes(route.value.name) ? focusedPoster.value : '';
+});
+watch(() => routeKey(route.value), () => { clearTimeout(posterTimer); focusedPoster.value = ''; });
 const sync = reactive({ status: 'idle', count: 0, error: '' });
 const pendingPositions = ref<SaveProgress[]>([]);
 const episodeSyncError = ref('');
@@ -966,20 +986,21 @@ onBeforeUnmount(() => {
   <SkeletonView v-if="initializing" kind="boot" />
   <main v-else-if="bootstrapError" class="boot-screen" data-focus-scope><div class="boot-content"><img class="boot-mark" :src="iconUrl" alt="" width="130" height="130" /><h1>{{ t('No connection') }}</h1><p role="alert">{{ bootstrapError }}</p><button class="primary" data-autofocus @click="initialize()">{{ t('Try connecting again') }}</button><TvSelect class="boot-mirror" :label="t('Mirror')" :model-value="mirror" :options="mirrors" @change="changeMirror(String($event))" /><button class="quiet" type="button" data-nav-id="language-toggle" @click="setLanguage(otherLanguage.value); initialize()">{{ otherLanguage.label }}</button></div></main>
   <div v-else class="app-shell" :style="{ '--cards': preferences.cards }" :inert="playerOpen || trailerOpen || modal !== null || undefined">
-    <aside class="sidebar"><div class="wordmark"><span class="brand-mark">r</span><span>rezka<span class="brand-light">client</span></span><ClockText v-if="preferences.clock" /></div><nav :aria-label="t('Main menu')">
-      <button data-nav-id="nav-home" :class="{ active: route.name === 'home' }" @click="navigate({ name: 'home', title: 'Home' })"><AppIcon name="home" />{{ t('Home') }}</button>
-      <button data-nav-id="nav-search" :class="{ active: route.name === 'search' }" @click="navigate({ name: 'search', title: 'Search' })"><AppIcon name="search" />{{ t('Search') }}</button>
-      <button v-if="status?.account" data-nav-id="nav-bookmarks" :class="{ active: route.name === 'bookmarks' }" @click="navigate({ name: 'bookmarks', title: 'My bookmarks' })"><AppIcon name="bookmark" />{{ t('Bookmarks') }}</button>
-      <button data-nav-id="nav-updates" :class="{ active: route.name === 'updates' }" @click="navigate({ name: 'updates', title: 'New episodes' })"><AppIcon name="calendar" />{{ t('New episodes') }}</button>
+    <AmbientBackdrop :src="ambientSrc" :strong="route.name === 'details'" />
+    <aside class="sidebar" :class="{ resting: sidebarResting }" @click="sidebarResting = true" @pointerleave="sidebarResting = false"><div class="wordmark"><span class="brand-mark">r</span><span class="wordmark-text">rezka<span class="brand-light">client</span></span></div><nav :aria-label="t('Main menu')">
+      <button data-nav-id="nav-home" :class="{ active: route.name === 'home' }" @click="navigate({ name: 'home', title: 'Home' })"><AppIcon name="home" /><span class="nav-text">{{ t('Home') }}</span></button>
+      <button data-nav-id="nav-search" :class="{ active: route.name === 'search' }" @click="navigate({ name: 'search', title: 'Search' })"><AppIcon name="search" /><span class="nav-text">{{ t('Search') }}</span></button>
+      <button v-if="status?.account" data-nav-id="nav-bookmarks" :class="{ active: route.name === 'bookmarks' }" @click="navigate({ name: 'bookmarks', title: 'My bookmarks' })"><AppIcon name="bookmark" /><span class="nav-text">{{ t('Bookmarks') }}</span></button>
+      <button data-nav-id="nav-updates" :class="{ active: route.name === 'updates' }" @click="navigate({ name: 'updates', title: 'New episodes' })"><AppIcon name="calendar" /><span class="nav-text">{{ t('New episodes') }}</span></button>
       <span class="nav-label">{{ t('CATALOG') }}</span>
-      <button v-for="category in categories" :key="category.id" :data-nav-id="`nav-${category.id}`" :class="{ active: route.category === category.id }" @click="navigate({ name: 'catalog', title: category.label, category: category.id })"><AppIcon :name="category.icon" />{{ t(category.label) }}</button>
-      <button data-nav-id="nav-collections" :class="{ active: route.name === 'collections' || !!route.collection }" @click="navigate({ name: 'collections', title: 'Collections' })"><AppIcon name="collections" />{{ t('Collections') }}</button>
-      <button data-nav-id="nav-settings" :class="{ active: route.name === 'settings' }" @click="navigate({ name: 'settings', title: 'Settings' })"><AppIcon name="settings" />{{ t('Settings') }}<span v-if="newVersion" class="nav-badge" :aria-label="t('Version {version} is available', { version: newVersion })">{{ newVersion }}</span></button>
-    </nav><div class="sidebar-footer"><div class="sidebar-account" role="group" :aria-label="status?.account ? t('Account profile: {name}', { name: status.account.name }) : t('Guest profile')">
+      <button v-for="category in categories" :key="category.id" :data-nav-id="`nav-${category.id}`" :class="{ active: route.category === category.id }" @click="navigate({ name: 'catalog', title: category.label, category: category.id })"><AppIcon :name="category.icon" /><span class="nav-text">{{ t(category.label) }}</span></button>
+      <button data-nav-id="nav-collections" :class="{ active: route.name === 'collections' || !!route.collection }" @click="navigate({ name: 'collections', title: 'Collections' })"><AppIcon name="collections" /><span class="nav-text">{{ t('Collections') }}</span></button>
+      <button data-nav-id="nav-settings" :class="{ active: route.name === 'settings' }" @click="navigate({ name: 'settings', title: 'Settings' })"><AppIcon name="settings" /><span class="nav-text">{{ t('Settings') }}</span><span v-if="newVersion" class="nav-badge" :aria-label="t('Version {version} is available', { version: newVersion })">{{ newVersion }}</span></button>
+    </nav><div class="sidebar-footer"><ClockText v-if="preferences.clock" /><div class="sidebar-account" role="group" :aria-label="status?.account ? t('Account profile: {name}', { name: status.account.name }) : t('Guest profile')">
       <button class="profile-entry" data-nav-id="nav-profile" :class="{ active: route.name === 'profile' }" :aria-label="status?.account ? t('Account profile: {name}', { name: accountName }) : t('Profile, sign in')" @click="navigate({ name: 'profile', title: 'Profile' })"><span class="avatar" aria-hidden="true">{{ status?.account ? accountName.slice(0, 1).toUpperCase() : '○' }}</span><span class="profile-summary"><strong>{{ t('Profile') }}</strong><small>{{ status?.account ? accountName : t('Sign in to your account') }}</small></span></button>
       <button v-if="status?.account && sync.status === 'failed'" class="save-retry-icon" :aria-label="t('Check saved progress')" :title="t('Check saved progress')" @click="openModal('unsent')"><AppIcon name="refresh" /></button><button v-else-if="status?.account && episodeSyncError" class="save-retry-icon" :aria-label="t('Sync the episode again')" :title="t('Sync the episode again')" :disabled="sync.count > 0" @click="retryEpisodeSync"><AppIcon name="refresh" /></button>
     </div></div></aside>
-    <main ref="scroller" class="content-area" :class="{ 'collections-screen': route.name === 'collections' }" @scroll.passive="maybeLoadMore"><header v-if="route.name !== 'home' && route.name !== 'details' && route.name !== 'person'" class="page-header"><h1>{{ t(route.title) }}</h1></header><h1 v-else-if="route.name === 'home'" class="sr-only">{{ t('What shall we watch today?') }}</h1>
+    <main ref="scroller" class="content-area" @focusin="followFocus" :class="{ 'collections-screen': route.name === 'collections' }" @scroll.passive="maybeLoadMore"><header v-if="route.name !== 'home' && route.name !== 'details' && route.name !== 'person'" class="page-header"><h1>{{ t(route.title) }}</h1></header><h1 v-else-if="route.name === 'home'" class="sr-only">{{ t('What shall we watch today?') }}</h1>
       <div v-if="visibleWarnings.length" class="warning-strip" role="status">{{ visibleWarnings.join(' · ') }}</div>
       <div v-if="watchedPending.size || watchedNote || watchedError" class="sync-notice" :class="{ failed: !!watchedError }" role="status"><span>{{ watchedError || (watchedPending.size ? t('Updating watched marks…') : watchedNote) }}</span><button v-if="watchedError" @click="retryWatched">{{ t('Retry marks') }}</button><button v-else-if="!watchedPending.size" @click="watchedNote = ''" :aria-label="t('Close the watched episodes notification')">×</button></div>
       <template v-if="route.name === 'home'"><section v-for="shelf in visibleShelves" :key="shelf.id" class="shelf"><div class="section-heading"><div><h2>{{ t(shelf.title) }}</h2><p>{{ t(shelf.subtitle) }}</p></div><button class="quiet see-all" :disabled="!shelf.items.length" type="button" :data-nav-id="`all-${shelf.id}`" :aria-label="t('See all: {name}', { name: t(shelf.title) })" @click="seeAll(shelf)">{{ t('See all') }}</button></div><SkeletonView v-if="shelf.loading && !shelf.items.length" kind="shelves" /><div v-if="shelf.error" class="empty-state compact" role="alert"><p>{{ shelf.error }}</p><button @click="loadShelf(shelf)">{{ t('Retry') }}</button></div><div v-else-if="!shelf.loading && !shelf.items.length" class="empty-state compact"><span aria-hidden="true">{{ shelf.id === 'continue' ? '▷' : '＋' }}</span><div><h3>{{ t(shelf.id === 'continue' ? 'Your history starts with the first film' : shelf.id === 'bookmarks' ? 'Your future favourites' : 'Nothing here yet') }}</h3><p>{{ t(shelf.id === 'continue' ? 'Items from your account will appear here.' : shelf.id === 'bookmarks' ? 'Add films and series to your lists from their pages.' : 'Try refreshing this section a little later.') }}</p></div></div><div v-if="shelf.items.length" class="poster-row"><PosterCard v-for="item in shelf.items" :key="item.id" :item="item" :context="shelf.id" @select="openContent" /></div></section></template>

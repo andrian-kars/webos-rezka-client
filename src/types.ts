@@ -23,7 +23,7 @@ export interface Progress { id: string; url?: string; translatorId?: string; pro
 export interface ContinueItem extends Content { progress: Progress }
 export interface SaveProgress extends Omit<Progress, 'position'> { position: number; duration: number; localOnly?: boolean }
 export interface ServiceFailure { code: string; message: string; retryable: boolean }
-export interface Preferences { quality: string; translatorId: string; subtitleId: string; autoNext: boolean; seekStep: number; subtitleSize: 'small' | 'normal' | 'large' | 'largest'; subtitlePosition: 'low' | 'middle' | 'high'; cards: number; clock: boolean; posterRatings: boolean; checkUpdates: boolean }
+export interface Preferences { quality: string; translatorId: string; subtitleId: string; autoNext: boolean; seekStep: number; subtitleSize: 'small' | 'normal' | 'large' | 'largest'; subtitlePosition: 'low' | 'middle' | 'high'; cards: number; clock: boolean; posterRatings: boolean; backdrop: boolean; checkUpdates: boolean }
 
 export interface Methods {
   status: { params: Record<string, never>; result: Status }

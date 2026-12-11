@@ -32,11 +32,14 @@ function focusAndReveal(target: HTMLElement, horizontal: boolean, behavior: Reve
     if (delta) scrolls.push([row, { left: row.scrollLeft + delta, behavior: behavior as ScrollBehavior }]);
   }
   if (!row || !horizontal) {
-    const verticalRect = !horizontal && row ? (target.closest<HTMLElement>('.shelf')?.getBoundingClientRect() || rect) : rect;
+    const shelf = !horizontal && row ? target.closest<HTMLElement>('.shelf') : null;
+    const verticalRect = shelf?.getBoundingClientRect() || rect;
+    // On Home the row in focus always comes to the same place near the top, so the eye does not have to look for it.
+    const locked = !!shelf?.parentElement?.classList.contains('content-area');
     for (let parent = target.parentElement; parent; parent = parent.parentElement) {
       if (parent.scrollHeight <= parent.clientHeight || !/auto|scroll/.test(getComputedStyle(parent).overflowY)) continue;
       const bounds = parent.getBoundingClientRect();
-      const delta = verticalRect.top < bounds.top + 12 ? verticalRect.top - bounds.top - 12 : verticalRect.bottom > bounds.bottom - 12 ? verticalRect.bottom - bounds.bottom + 12 : 0;
+      const delta = locked && parent.querySelector('.shelf') === shelf ? -parent.scrollTop : locked ? Math.round(verticalRect.top - bounds.top - 32) : verticalRect.top < bounds.top + 12 ? verticalRect.top - bounds.top - 12 : verticalRect.bottom > bounds.bottom - 12 ? verticalRect.bottom - bounds.bottom + 12 : 0;
       if (delta) scrolls.push([parent, { top: parent.scrollTop + delta, behavior: behavior as ScrollBehavior }]);
       break;
     }
@@ -155,6 +158,12 @@ export function installNavigation(back: () => void) {
     const scopes = document.querySelectorAll<HTMLElement>('[data-focus-scope]');
     const scope = scopes[scopes.length - 1] || document;
     const horizontal = key === 'ArrowLeft' || key === 'ArrowRight';
+    // The open menu lies over the page, so Right from it goes back to where you were rather than to what is nearest.
+    if (key === 'ArrowRight' && active?.closest('.sidebar') && lastContent?.isConnected && scope.contains(lastContent) && !lastContent.closest('[inert]') && !(lastContent as HTMLButtonElement).disabled && lastContent.getClientRects().length) {
+      event.preventDefault();
+      focusAndReveal(lastContent, false, behavior);
+      return;
+    }
     const sidebar = !horizontal && active?.closest<HTMLElement>('.sidebar');
     if (sidebar && active && scope.contains(active) && !active.closest('[inert]')) {
       const buttons = [...sidebar.querySelectorAll<HTMLElement>('button:not(:disabled)')].filter(button => scope.contains(button) && !button.closest('[inert]') && button.getClientRects().length && getComputedStyle(button).visibility !== 'hidden');
@@ -222,6 +231,8 @@ export function installNavigation(back: () => void) {
     } else if (key === 'ArrowUp') revealStart(active, behavior);
   };
   const keyup = (event: KeyboardEvent) => { if (isBack(event)) backDown = false; if (arrowKey(event) === repeatKey) resetRepeat(); };
+  let lastContent: HTMLElement | undefined;
+  const focusin = (event: FocusEvent) => { const target = event.target as HTMLElement; if (target?.closest?.('.content-area') && !target.closest('.section-heading')) lastContent = target; };
   const pointer = (event: PointerEvent) => {
     const target = (event.target as HTMLElement).closest<HTMLElement>(focusSelector);
     resetRepeat();
@@ -231,11 +242,12 @@ export function installNavigation(back: () => void) {
   document.addEventListener('keydown', keydown);
   document.addEventListener('keyup', keyup);
   document.addEventListener('pointerdown', pointer);
+  document.addEventListener('focusin', focusin);
   document.addEventListener('visibilitychange', visibility);
   window.addEventListener('blur', resetInput);
   window.addEventListener('pagehide', resetInput);
   return () => {
-    document.removeEventListener('keydown', keydown); document.removeEventListener('keyup', keyup); document.removeEventListener('pointerdown', pointer); document.removeEventListener('visibilitychange', visibility);
+    document.removeEventListener('keydown', keydown); document.removeEventListener('keyup', keyup); document.removeEventListener('pointerdown', pointer); document.removeEventListener('focusin', focusin); document.removeEventListener('visibilitychange', visibility);
     window.removeEventListener('blur', resetInput); window.removeEventListener('pagehide', resetInput);
   };
 }

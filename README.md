@@ -28,9 +28,11 @@
 - Comments on film and series pages, closed until you open them, with spoilers hidden.
 - Voiceover, season and episode selection before playback starts.
 - Quality up to 4K where the site and your account provide it. The site's files are SDR.
+- The time the film or episode ends, shown in the player.
 - Subtitles with adjustable size and position, playback speed, screen formats, accelerating seek and automatic next episode.
+- A TV layout: a menu of icons that opens when you reach it, a soft backdrop from the poster in focus, a poster in focus that comes forward, long titles that scroll, and Home rows that always stop at the same place.
 - Control with arrows, OK and Back, or the Magic Remote pointer.
-- Settings for language, mirror, default quality, cards per row and a clock.
+- Settings for language, mirror, default quality, cards per row, the backdrop and a clock.
 - A notice when a new version is published.
 - Interface in Ukrainian and English. Titles and descriptions come from the site, in Russian.
 - Works as a guest. Signing in adds bookmarks, watched episodes, Continue watching and Premium qualities.

@@ -81,6 +81,14 @@ const resume = ref<Progress | null>(null);
 const paused = ref(true);
 const position = ref(0);
 const duration = ref(0);
+// When the film or episode ends if you keep watching, at the chosen speed. A paused film moves its end later.
+const now = ref(Date.now());
+const nowTimer = setInterval(() => { now.value = Date.now(); }, 15000);
+const endsAt = computed(() => {
+  if (!ready.value || !(duration.value > 60)) return '';
+  const left = Math.max(0, duration.value - position.value) / (speed.value || 1);
+  return new Date(now.value + left * 1000).toLocaleTimeString('uk', { hour: '2-digit', minute: '2-digit', hourCycle: 'h23' });
+});
 const showControls = ref(true);
 const countdown = ref<number | null>(null);
 const backArmed = ref(false);
@@ -507,6 +515,7 @@ onMounted(() => {
   void selectPlayback();
 });
 onBeforeUnmount(() => {
+  clearInterval(nowTimer);
   if (!leaving) save(video.value?.ended || false);
   leaving = true; controller?.abort(); selectionVersion++; resetSubtitle(true);
   ready.value = false;
@@ -542,7 +551,7 @@ onBeforeUnmount(() => {
       <section class="dialog" role="dialog" aria-modal="true" aria-labelledby="progress-heading"><h2 id="progress-heading">{{ t('Watch position unavailable') }}</h2><p role="alert">{{ progressError }}</p><div class="actions"><button class="primary" @click="selectPlayback()">{{ t('Retry') }}</button><button @click="loadStreams(0)">{{ t('Start over') }}</button><button @click="close">{{ t('Close player') }}</button></div></section>
     </div>
     <div v-if="!resume && !progressError" class="player-overlay" :class="{ 'controls-hidden': !showControls || settingsOpen }" :inert="!showControls || undefined">
-      <header class="player-heading"><div><h2>{{ currentDetails.title }}</h2><p v-if="currentDetails.type === 'series'" class="player-episode">{{ t('Season {season} · Episode {episode}', { season: episode?.season ?? '', episode: episode?.episode ?? '' }) }}</p></div><ClockText v-if="preferences.clock" class="player-clock" /></header>
+      <header class="player-heading"><div><h2>{{ currentDetails.title }}</h2><p v-if="currentDetails.type === 'series'" class="player-episode">{{ t('Season {season} · Episode {episode}', { season: episode?.season ?? '', episode: episode?.episode ?? '' }) }}</p></div><div v-if="preferences.clock || endsAt" class="player-time"><ClockText v-if="preferences.clock" class="player-clock" /><small v-if="endsAt" class="player-ends">{{ t('Ends at {time}', { time: endsAt }) }}</small></div></header>
       <div v-if="error" class="player-error" role="alert"><h3>{{ errorKind }}</h3><p>{{ error }}</p><button ref="errorRetry" @click="loadStreams(position, selectionVersion, true)">{{ t('Load again') }}</button></div>
       <div v-if="countdown !== null" class="next-countdown" :data-seconds="countdown" role="status" :aria-label="t('Next episode in {n} seconds', { n: countdown })">
         <img v-if="currentDetails.poster" :src="currentDetails.poster" alt="" />
@@ -591,7 +600,9 @@ onBeforeUnmount(() => {
 .player-heading{padding:var(--player-edge);gap:24px;align-items:flex-start}
 .player-heading h2{font-size:clamp(22px,1.67vw,32px);line-height:1.2;font-weight:550;max-width:75vw;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;letter-spacing:0}
 .player-episode{color:var(--player-muted);font-size:clamp(16px,1.05vw,20px);margin-top:8px}
-.player-clock{margin-left:auto;font-size:clamp(22px,1.67vw,32px);line-height:1.2}
+.player-time{margin-left:auto;display:flex;flex-direction:column;align-items:flex-end;gap:4px;text-align:right}
+.player-clock{font-size:clamp(22px,1.67vw,32px);line-height:1.2}
+.player-ends{font-size:clamp(15px,1.05vw,20px);color:var(--player-muted);font-variant-numeric:tabular-nums}
 .player-icon-button,.player-action,.next-start,.next-cancel{background:transparent;border-color:transparent;color:var(--player-text);box-shadow:none}
 .player-icon-button{width:56px;height:56px;min-height:56px;display:inline-flex;align-items:center;justify-content:center;padding:10px;border-radius:10px;flex:none}
 .player-icon-button :deep(.app-icon){width:32px;height:32px}
