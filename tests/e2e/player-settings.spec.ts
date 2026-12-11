@@ -40,9 +40,12 @@ test('the remote changes speed, which lasts through the next episode but not the
   await settings(page).focus()
   await page.keyboard.press('Enter')
   await expect(row(page, 'speed')).toBeFocused()
+  await media(page, video => video.addEventListener('seeked', () => { video.dataset.seeks = String(Number(video.dataset.seeks || 0) + 1) }))
   await page.keyboard.press('ArrowRight'); await page.keyboard.press('ArrowRight')
   await expect(row(page, 'speed')).toHaveAttribute('aria-label', 'Speed: 1.5×')
   expect(await media(page, video => video.playbackRate)).toBe(1.5)
+  // webOS TVs freeze the picture above normal speed until a seek.
+  await expect.poll(() => media(page, video => Number(video.dataset.seeks || 0))).toBeGreaterThan(0)
   for (let press = 0; press < 4; press++) await page.keyboard.press('ArrowRight')
   expect(await media(page, video => video.playbackRate)).toBe(2)
   expect(await media(page, video => video.currentTime)).toBe(30)

@@ -108,6 +108,22 @@ test('a failed subtitle can retry from the same selector without adding an unkno
   await expect(page.locator('video track[data-subtitle-id="en"]')).toHaveCount(1)
 })
 
+test('subtitles load after the TV restarts the idle service, which forgets what it offered', async ({ page }) => {
+  let known = false
+  const methods: string[] = []
+  await page.route('**/api/rpc', async route => {
+    const { method } = route.request().postDataJSON()
+    if (method === 'subtitle' || known === false && method === 'streams' && methods.includes('subtitle')) methods.push(method)
+    if (method === 'streams' && methods.includes('subtitle')) known = true
+    if (method === 'subtitle' && !known) await route.fulfill({ json: { returnValue: false, errorCode: 'BLOCKED_URL', errorText: 'Unknown subtitles', retryable: false } })
+    else await route.fallback()
+  })
+  await openPaused(page)
+  await chooseTvOption(page, page.locator('.player').getByRole('combobox', { name: 'Subtitles', exact: true }), 'en')
+  await expect.poll(() => page.locator('video track[data-subtitle-id="en"]').evaluate(node => node.track.cues?.[0] && (node.track.cues[0] as VTTCue).text)).toBe('English test subtitles')
+  expect(methods).toEqual(['subtitle', 'streams', 'subtitle'])
+})
+
 test('a late subtitle response cannot replace the newer language', async ({ page }) => {
   let releaseRussian!: () => void, russianStarted!: () => void, russianFinished!: () => void
   const gate = new Promise<void>(resolve => { releaseRussian = resolve })

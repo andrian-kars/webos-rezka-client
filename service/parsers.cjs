@@ -10,6 +10,8 @@ const numeric = value => /^\d+$/.test(String(value || ''));
 function document(html) {
   if (typeof html !== 'string' || !html.trim() || html.length > 8 * 1024 * 1024) throw fail('UNSUPPORTED_PROTOCOL', 'The server returned an empty or unknown response.');
   if (/anubis[_-]challenge|id=["']anubis_|cf-chl-|cf-browser-verification|<title>\s*(?:Just a moment|Making sure you.re not a bot)|Checking your browser/i.test(html)) throw fail('CHALLENGE_REQUIRED', 'The server requires an access check. Try again or change the mirror.', true);
+  // The site's own block page, which it also sends with status 200.
+  if (/<title>\s*Ошибка доступа/i.test(html)) throw fail('ACCESS_DENIED', 'HDRezka has blocked access for this account or connection. Open the site in a browser to see the reason.');
   return parse(html);
 }
 // A short description of an unexpected page: its title or first words, plus the path without its query.

@@ -297,6 +297,11 @@ test('collections list only their own pages on the mirror and open as a catalog'
   await assert.rejects(provider.dispatch('collections', {}), failCode('UNSUPPORTED_PROTOCOL'));
 });
 
+test('the site\'s block page is reported as a block', async () => {
+  const { provider } = setup(['<html><head><title>Ошибка доступа (101)</title></head><body>Доступ запрещён</body></html>']);
+  await assert.rejects(provider.dispatch('status', {}), failCode('ACCESS_DENIED'));
+});
+
 test('a listed collection without a page opens empty, but other missing pages are errors', async () => {
   const { provider, transport } = setup([]);
   transport.request = async url => ({ status: 404, headers: {}, url: mirror + url, body: '<html>Not found</html>' });

@@ -241,6 +241,7 @@
   "Local service error.": "Помилка локального сервісу.",
   "The server returned an empty or unknown response.": "Сервер повернув порожню або невідому відповідь.",
   "The server requires an access check. Try again or change the mirror.": "Сервер вимагає перевірку доступу. Повторіть запит або змініть дзеркало.",
+  "HDRezka has blocked access for this account or connection. Open the site in a browser to see the reason.": "HDRezka заблокувала доступ для цього облікового запису або з'єднання. Відкрийте сайт у браузері, щоб побачити причину.",
   "The site's layout was not recognised.": "Розмітку сайту не розпізнано.",
   "Invalid film link.": "Некоректне посилання на фільм.",
   "Only film links from the current mirror are allowed.": "Дозволено лише посилання на фільм поточного дзеркала.",

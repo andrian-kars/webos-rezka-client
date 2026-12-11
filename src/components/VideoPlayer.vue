@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue';
-import { api } from '../api';
+import { api, ApiError } from '../api';
 import TvSelect from './TvSelect.vue';
 import TvSettings from './TvSettings.vue';
 import ClockText from './ClockText.vue';
@@ -9,7 +9,7 @@ import { nextEpisode, previousEpisode, seekPosition, selectVariant, qualityPrefe
 import { focusFirst } from '../navigation';
 import { t } from '../i18n';
 import { preferenceOptions } from '../preferences';
-import type { Details, Episode, Methods, PlaybackSource, Preferences, Progress, SaveProgress, StreamVariant } from '../types';
+import type { Details, Episode, Methods, PlaybackSource, Preferences, Progress, SaveProgress, StreamVariant, Subtitle } from '../types';
 const props = defineProps<{ details: Details; preparedSource?: PlaybackSource; translatorId: string; episode?: Episode; preferences: Preferences; syncStatus: string; syncError: string; episodeSyncError: string; episodeRetryBlocked: boolean; pendingPositions: SaveProgress[]; progressSupported: boolean; watchedSupported: boolean; watchedBusy: boolean; watchedError: string; watchedNote: string }>();
 const emit = defineEmits<{ close: []; save: [value: SaveProgress]; preferences: [value: Preferences]; selection: [value: { details: Details; translatorId: string; episode?: Episode }]; retrySave: []; retryEpisodeSync: []; watched: [value: Methods['setEpisodeWatched']['params']]; retryWatched: [] }>();
 const video = ref<HTMLVideoElement>();
@@ -67,8 +67,11 @@ function changeSetting(id: string, value: string | number | boolean) {
   else emit('preferences', { ...props.preferences, [id]: value });
 }
 function applySpeed() {
-  if (!video.value) return;
-  try { video.value.defaultPlaybackRate = video.value.playbackRate = speed.value; } catch { speed.value = 1; }
+  const media = video.value;
+  if (!media || media.playbackRate === 1 && speed.value === 1) return;
+  try { media.defaultPlaybackRate = media.playbackRate = speed.value; } catch { speed.value = 1; }
+  // webOS TVs freeze the picture above normal speed until the next seek, so seek to the same place.
+  if (ready.value) try { media.currentTime = seekState.pending() ? seekState.position() : media.currentTime; } catch { /* The speed still changes. */ }
 }
 const loading = ref(true);
 const error = ref('');
@@ -321,6 +324,17 @@ function subtitleTrackFailed(failed: SubtitleTrackSource) {
   subtitleTracks.value.splice(index, 1); URL.revokeObjectURL(failed.blobUrl);
   if (activeSubtitleId.value === failed.id) { activeSubtitleId.value = ''; subtitleError.value = t('The subtitles are in an unsupported format.'); }
 }
+async function requestSubtitle(selected: Subtitle, signal: AbortSignal) {
+  try { return await api.call('subtitle', { url: selected.url }, { signal }); }
+  catch (failure) {
+    if (!(failure instanceof ApiError) || failure.code !== 'BLOCKED_URL') throw failure;
+    // The TV stops the idle service, which then no longer knows the subtitles it offered, so it lists them again.
+    const fresh = await api.call('streams', { id: currentDetails.value.id, url: currentDetails.value.url, translatorId: translator.value, season: episode.value?.season, episode: episode.value?.episode }, { signal });
+    const renewed = fresh.subtitles.find(item => item.id === selected.id);
+    if (!renewed) throw failure;
+    return api.call('subtitle', { url: renewed.url }, { signal });
+  }
+}
 async function loadSubtitle() {
   resetSubtitle();
   const version = subtitleVersion;
@@ -336,7 +350,7 @@ async function loadSubtitle() {
   const request = new AbortController();
   subtitleController = request;
   try {
-    const result = await api.call('subtitle', { url: selected.url }, { signal: request.signal });
+    const result = await requestSubtitle(selected, request.signal);
     if (version !== subtitleVersion || leaving) return;
     const track = { id: selected.id, label: selected.label, language: selected.language || 'und', sourceUrl: selected.url, blobUrl: URL.createObjectURL(new Blob([result.text], { type: 'text/vtt' })) };
     subtitleTracks.value.push(track); activeSubtitleId.value = track.id;

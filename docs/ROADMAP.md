@@ -7,11 +7,11 @@ Each step is one release and is done when it has tests, both languages and a che
 | Step | Feature | Size | Status |
 | --- | --- | --- | --- |
 | 0 | Up-to-date packages | Small | Done |
-| 1 | Genres and sorting | Small | Built in 0.3.0, TV check left |
+| 1 | Genres and sorting | Small | Built in 0.3.0, works on the TV |
 | 2 | Best of the year, and new rows on Home | Small | Built in 0.4.0, TV check left |
-| 3 | Collections | Medium | Built in 0.5.0, TV check left |
-| 4 | Player settings | Medium | Built in 0.6.0, TV check left |
-| 5 | Settings screen | Medium | Built in 0.7.0, TV check left |
+| 3 | Collections | Medium | Built in 0.5.0, works on the TV |
+| 4 | Player settings | Medium | Built in 0.6.0, works on the TV except subtitles (check 0.7.2) |
+| 5 | Settings screen | Medium | Built in 0.7.0, works on the TV |
 | 6 | Better search | Medium | |
 | 7 | Series schedule and bookmark lists | Medium | |
 | 8 | Comments | Medium | |
