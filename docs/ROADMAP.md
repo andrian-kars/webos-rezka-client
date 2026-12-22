@@ -19,6 +19,7 @@ Each step is one release and is done when it has tests, both languages and a che
 | 10 | Older TVs | Large | Built in 0.12.1; works in Chrome 68 and 79 on GitHub, not tried on an older TV |
 | 11 | Full lists, no Russian titles | Medium | Built in 0.13.0, site and TV check left |
 | 12 | A finer TV layout | Medium | Built in 0.14.0, TV check left |
+| 13 | No Russian text | Medium | Built in 0.15.0, TV check left |
 
 ## Steps
 
@@ -71,6 +72,12 @@ Posters had ratings looked up one title at a time, and Best was put in IMDb's or
 ### 12. A finer TV layout
 
 The menu shows only icons while you browse and opens over the page when it has the focus or the pointer; Right from it goes back to where you were. The poster in focus comes forward and tints the backdrop, which the title's page does too. A rating that comes with a list is coloured by score. A title without a poster gets a card of its own colour with its name and year, posters fade in as they load, and a title too long for its card scrolls while it has the focus. On Home the row in focus always stops at the same place, and each row shows part of its next poster. The player says when the film or episode ends. On older TVs the backdrop is off until it is turned on in Settings.
+
+### 13. No Russian text
+
+Countries, genres, dates and episode numbers are translated by the app itself (`src/site-terms.json`). A title's official name and IMDb number come from Wikidata, a whole page of titles at a time, and the original poster by that number. Everything else is machine translated. All of it is kept on the TV, and none of it costs a request to the site.
+
+The site's own Ukrainian side (`/ua/`) was tried in December 2026: only a title's own name and the page's labels are Ukrainian there, while lists and descriptions stay in Russian.
 
 ## Already here
 

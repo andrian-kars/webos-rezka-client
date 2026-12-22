@@ -35,7 +35,7 @@
 - Control with arrows, OK and Back, or the Magic Remote pointer.
 - Settings for language, mirror, default quality, cards per row, the backdrop and a clock.
 - A notice when a new version is published.
-- Interface in Ukrainian and English. Titles and descriptions come from the site, in Russian.
+- Everything in Ukrainian or English, although the site is in Russian: official titles where they are known, machine translation for the rest, and original posters instead of ones with Russian lettering where they can be found. Settings can turn this off.
 - Works as a guest. Signing in adds bookmarks, watched episodes, Continue watching and Premium qualities.
 
 ## Screenshots
@@ -107,13 +107,15 @@ The tag's build makes a release with the IPK and the files for Homebrew Channel.
 - The password is held in memory only while signing in.
 - Session cookies and watch positions stay on the TV, in the app's own storage, or in `.state/` during development.
 - There is no telemetry, analytics or server of ours. Once a day the app asks GitHub for its latest version; Settings can turn that off.
+- To translate, the app sends the site's titles, descriptions, names and comments that are on the screen to Google Translate, and titles with their years to Wikidata, and loads original posters from metahub.space. They see your IP address, but not your account or what you type. With "Translate from Russian" off in Settings none of them is contacted.
 - The app contacts the chosen HDRezka mirror over HTTPS and the media and subtitle hosts it names. YouTube is loaded only when you open a trailer.
 - Redirects, TLS, response sizes and subtitle addresses are checked, and private addresses are blocked.
 
 ## Limits
 
-- The app never asks the site for a title's rating on its own, as that would take a request for each poster. Posters show a rating only where the list already has one; a title's page shows all of them.
+- The app never asks the site for a title's rating on its own, as that would take a request for each poster. Posters and the parts of a franchise show a rating only where the page already has one; a title's page shows all of them.
 - A title's country comes from its card. Search suggestions and New episodes have no cards, so a Russian title can slip into them.
+- Not every title has a known official name or original poster. Then the name is a machine translation, which can be literal, and the poster stays the site's. The translation service has no guarantee either: without it the site's own text is shown.
 - The site has no public API, so changes to its pages or bot protection can break the app until it is updated.
 - The site does not mark the credits, so the app takes them to be the last 5% of a film or episode, at most three minutes.
 - Watch positions in seconds stay on one TV. Other devices only see what HDRezka itself stores: the current title and episode.

@@ -19,7 +19,8 @@ import mirrorList from './mirrors.json';
 import TvSelect from './components/TvSelect.vue';
 import AppIcon from './components/AppIcon.vue';
 import genreData from './genres.json';
-import { language, languages, serviceText, setLanguage, siteText, t } from './i18n';
+import { language, languages, serviceText, setLanguage, t } from './i18n';
+import { posterFailed, siteMeta, sitePoster, siteText, siteTitle, translating } from './translate';
 import type { Playing } from './playing';
 import type { BookmarkList, CatalogSort, Content, ContinueItem, Details, Episode, EpisodeUpdate, Methods, Page, PersonDetails, PersonSummary, PlaybackSource, Preferences, SaveProgress, Status } from './types';
 
@@ -34,6 +35,9 @@ const routeKey = (value: Route, listId = selectedList.value) => `${value.name}:$
 const snapshots = new Map<string, RouteSnapshot>();
 const cache = new Map<string, Page>();
 const shelfRequests = new Map<Shelf['id'], number>();
+// The catalog's rows change slowly, so going back to Home does not ask the site for them each time.
+const shelfTimes = new Map<Shelf['id'], number>();
+const shelfFresh = (shelf: Shelf) => shelf.id !== 'continue' && shelf.id !== 'bookmarks' && shelf.items.length > 0 && Date.now() - (shelfTimes.get(shelf.id) || 0) < 600000;
 const scroller = ref<HTMLElement>();
 const status = ref<Status | null>(null);
 const visibleWarnings = computed(() => status.value?.warnings?.filter(warning => !/position|sync/i.test(warning)).map(serviceText) || []);
@@ -124,6 +128,7 @@ const updateDays = computed(() => {
 });
 const details = ref<Details>();
 const person = ref<PersonDetails>();
+const personName = computed(() => { const { name = '', originalName } = person.value || {}; return translating.value && language.value === 'en' && originalName ? originalName : siteText(name); });
 const detailSummary = ref<Content>();
 const detailBookmarked = ref<boolean>();
 const confirmedBookmarks = reactive(new Set<string>());
@@ -136,7 +141,7 @@ const detailPeople = computed(() => {
     const key = item.id;
     const existing = people.get(key);
     if (existing) { if (!existing.roles.includes(role)) existing.roles.push(role); }
-    else people.set(key, { ...item, roles: [role] });
+    else people.set(key, { ...item, name: siteText(item.name), roles: [role] });
   });
   add(details.value?.actors, t('Actor')); add(details.value?.directors, t('Director'));
   return [...people.values()].map(item => ({ ...item, role: item.roles.join(' · ') }));
@@ -153,13 +158,13 @@ const detailFacts = computed(() => {
   const state = completed ? t('Ended')
     : years && /^(?:\.{3}|…)$/.test(years[2]!) || value.status === 'Выходит' || summary?.status === 'Выходит' ? t('Ongoing') : '';
   return [
-    [value.releaseDate?.trim() ? t('Premiere') : t('Year'), value.releaseDate?.trim() || value.year],
+    [value.releaseDate?.trim() ? t('Premiere') : t('Year'), siteText(value.releaseDate) || value.year],
     [t('Years aired'), value.type === 'series' ? runYears : ''],
     [t('Status'), value.type === 'series' ? state : ''],
-    [t('Countries'), value.countries?.map(country => country.trim()).filter(Boolean).join(', ')],
-    [t('Duration'), value.duration],
-    [t('Age rating'), value.ageRating]
-  ].map(([label, fact]) => ({ label, value: fact?.trim() })).filter(fact => fact.value);
+    [t('Countries'), value.countries?.map(siteText).filter(Boolean).join(', ')],
+    [t('Duration'), siteText(value.duration)],
+    [t('Age rating'), siteText(value.ageRating)]
+  ].map(([label, value]) => ({ label, value })).filter(fact => fact.value);
 });
 const translator = ref('');
 const selectedSeason = ref(1);
@@ -167,8 +172,6 @@ const selectedEpisode = ref<number | undefined>();
 const selectedScheduleSeason = ref<number>();
 const scheduleExpanded = ref(false);
 const partsExpanded = ref(false);
-const partRatingPending = reactive(new Set<string>());
-const partRatingAttempted = reactive(new Set<string>());
 let requestedContinue: ContinueItem['progress'] | undefined;
 const seasons = computed(() => [...new Set(details.value?.episodes.map(item => item.season) || [])]);
 const episodes = computed(() => details.value?.episodes.filter(item => item.season === selectedSeason.value) || []);
@@ -223,6 +226,7 @@ let reopening = takePlaying();
 watch(playerOpen, open => { if (!open) { startAt.value = undefined; forgetPlaying(); } });
 const playerRef = ref<InstanceType<typeof VideoPlayer>>();
 const preferences = reactive<Preferences>(readPreferences());
+watch(() => preferences.translate, value => { translating.value = value; }, { immediate: true });
 // Poster ratings were looked up one title at a time until 0.14.1. Their store is no longer needed.
 try { localStorage.removeItem('rezka.ratings'); } catch { /* Nothing to clean. */ }
 // The backdrop follows the poster in focus, after a short pause so that running along a row does not flicker it.
@@ -239,7 +243,7 @@ function followFocus(event: FocusEvent) {
 }
 const ambientSrc = computed(() => {
   if (!preferences.backdrop) return '';
-  if (route.value.name === 'details') return details.value?.poster || '';
+  if (route.value.name === 'details') return details.value && sitePoster(details.value) || '';
   if (route.value.name === 'person') return person.value?.photo || focusedPoster.value;
   return ['home', 'catalog', 'search', 'collections', 'bookmarks', 'continue'].includes(route.value.name) ? focusedPoster.value : '';
 });
@@ -306,7 +310,12 @@ function createAccountQueue() {
   });
   return queue;
 }
-function saveProgress(value: SaveProgress) { if (!changingAccount && status.value?.account && status.value.capabilities.progress) saves?.enqueue(value); }
+function saveProgress(value: SaveProgress) {
+  // The row may stay as it was until Home is opened again, and other lists look here for where a title was left.
+  const watched = (shelves.find(shelf => shelf.id === 'continue')!.items as ContinueItem[]).find(item => item.id === value.id);
+  if (watched) watched.progress = { ...watched.progress, ...value };
+  if (!changingAccount && status.value?.account && status.value.capabilities.progress) saves?.enqueue(value);
+}
 function retrySaves() { recovered.value = false; automaticRetryUsed = true; void saves?.retry(); }
 function retryEpisodeSync() { if (episodeRetry && !saves?.pending().length) saves?.enqueue(episodeRetry); }
 function restoreQueue() {
@@ -360,7 +369,6 @@ async function applyStatus(value: Status) {
     if (publicOrigin) history.push(publicOrigin);
     cards.value = []; lists.value = []; selectedList.value = ''; updates.value = undefined; updatesScope.value = 'mine'; details.value = undefined; person.value = undefined; detailSummary.value = undefined; requestedContinue = undefined;
     translator.value = ''; selectedSeason.value = 1; selectedEpisode.value = undefined; selectedScheduleSeason.value = undefined; scheduleExpanded.value = false; partsExpanded.value = false;
-    partRatingPending.clear(); partRatingAttempted.clear();
     query.value = ''; searchedQuery.value = ''; suggestions.value = []; page.value = 1; hasMore.value = false; loadMoreFailed.value = false;
     loading.value = false; screenError.value = ''; listsError.value = ''; detailBookmarked.value = undefined; confirmedBookmarks.clear(); bookmarksComplete.value = false;
     watchedPending.clear(); watchedDesired.clear(); watchedFailures.clear(); watchedNote.value = '';
@@ -493,7 +501,7 @@ async function loadRoute(restoreAtStart = false) {
   const version = beginRequest();
   let restoredTarget = false;
   loading.value = false; loadMoreFailed.value = false;
-  if (route.value.name === 'home') { if (restoreAtStart) restoredTarget = await restoreFocus(); await Promise.all(visibleShelves.value.map(shelf => loadShelf(shelf, version))); }
+  if (route.value.name === 'home') { if (restoreAtStart) restoredTarget = await restoreFocus(); await Promise.all(visibleShelves.value.filter(shelf => !shelfFresh(shelf)).map(shelf => loadShelf(shelf, version))); }
   else if (route.value.name === 'profile') { if (restoreAtStart) restoredTarget = await restoreFocus(); await refreshAccount(version); }
   else if (route.value.name === 'details') {
     const saved = restoreAtStart ? snapshots.get(routeKey(route.value))?.detail : undefined;
@@ -564,12 +572,12 @@ async function loadShelf(shelf: Shelf, version = requestVersion) {
   const shelfRequest = (shelfRequests.get(shelf.id) || 0) + 1;
   shelfRequests.set(shelf.id, shelfRequest);
   const current = () => version === requestVersion && shelfRequests.get(shelf.id) === shelfRequest;
-  shelf.loading = true; shelf.error = '';
+  shelf.loading = true; shelf.error = ''; shelfTimes.delete(shelf.id);
   try {
     const options = { signal: screenController.signal };
     const result = shelf.id === 'continue' ? await api.call('continueWatching', { page: 1 }, options) : shelf.id === 'bookmarks' ? await api.call('bookmarks', { page: 1 }, options) : await api.call('catalog', { sort: shelf.id, page: 1 }, options);
     if (current()) {
-      shelf.items = result.items;
+      shelf.items = result.items; shelfTimes.set(shelf.id, Date.now());
       if (shelf.id === 'bookmarks') {
         bookmarksComplete.value = !result.hasMore;
         if (bookmarksComplete.value) confirmedBookmarks.clear();
@@ -678,7 +686,8 @@ async function suggest() {
     if (version === requestVersion) suggestions.value = result.items;
   } catch { if (version === requestVersion) suggestions.value = []; /* Find still works, and reports what is wrong. */ }
 }
-function openSuggestion(item: Content) { rememberSearch(item.title); void openContent(item); }
+// The original name finds it again, whatever language it was shown in.
+function openSuggestion(item: Content) { rememberSearch(item.originalTitle?.split(' / ')[0] || item.title); void openContent(item); }
 async function loadLists() {
   listsError.value = '';
   const version = accountVersion;
@@ -702,14 +711,15 @@ async function loadPerson(version = requestVersion) {
 async function openContent(item: Content | ContinueItem) {
   if (item.type === 'collection') { await navigate({ name: 'catalog', title: item.title, collection: item.id }); return; }
   capture();
-  requestedContinue = 'progress' in item ? item.progress : undefined;
+  // From any list, a title that is being watched opens where it was left.
+  requestedContinue = 'progress' in item ? item.progress : (shelves.find(shelf => shelf.id === 'continue')!.items as ContinueItem[]).find(watched => watched.id === item.id)?.progress;
   detailSummary.value = { id: item.id, url: item.url, title: item.title, type: item.type, meta: item.meta, status: item.status };
   const bookmarked = route.value.name === 'bookmarks' || confirmedBookmarks.has(item.id) || !!shelves.find(shelf => shelf.id === 'bookmarks')?.items.some(bookmark => bookmark.id === item.id);
   detailBookmarked.value = bookmarked ? true : bookmarksComplete.value ? false : undefined;
   details.value = undefined;
   selectedScheduleSeason.value = undefined;
   scheduleExpanded.value = false;
-  partsExpanded.value = false; partRatingPending.clear(); partRatingAttempted.clear();
+  partsExpanded.value = false;
   descriptionExpanded.value = false;
   await navigate({ name: 'details', title: item.title, url: item.url }, true, true);
 }
@@ -718,15 +728,7 @@ async function loadDetails(version = requestVersion, requestedTranslator?: strin
   try {
     const value = await api.call('details', { url: route.value.url!, translatorId: requestedTranslator }, { signal: screenController.signal });
     if (version !== requestVersion) return;
-    const existingRatings = new Map((details.value?.url === value.url ? details.value.parts : [])?.map(item => [item.id, { score: item.rezkaRating, votes: item.rezkaVotes }]) || []);
-    value.parts?.forEach(item => {
-      const existing = existingRatings.get(item.id);
-      if (existing?.score) { item.rezkaRating = existing.score; item.rezkaVotes = existing.votes; }
-    });
-    const ownRating = value.ratings?.find(item => item.source === 'HDRezka');
-    const currentPart = value.parts?.find(item => item.current);
-    if (currentPart && ownRating) { currentPart.rezkaRating = ownRating.score; currentPart.rezkaVotes = ownRating.votes; }
-    details.value = value; 
+    details.value = value;
     const desired = requestedTranslator || selectTranslator(value.translators, preferences.translatorId, requestedContinue?.translatorId || requestedContinue?.providerTranslatorId, value.selectedTranslatorId);
     translator.value = value.translators.find(item => item.id === desired)?.id || value.selectedTranslatorId || value.translators[0]?.id || '';
     if (!requestedTranslator && desired && translator.value === desired && (value.selectedTranslatorId || value.translators[0]?.id) !== desired) { await loadDetails(version, desired, preserveEpisode); return; }
@@ -740,34 +742,6 @@ async function loadDetails(version = requestVersion, requestedTranslator?: strin
   } catch (error) { if (version === requestVersion && !screenController.signal.aborted) screenError.value = message(error); }
   finally { if (version === requestVersion) loading.value = false; }
 }
-async function loadPartRatings(parts = visibleFranchiseParts.value) {
-  const owner = details.value?.url;
-  if (!owner || route.value.name !== 'details') return;
-  const signal = screenController.signal;
-  const targets = parts.filter(item => !item.rezkaRating && !partRatingAttempted.has(item.id));
-  if (!targets.length) return;
-  targets.forEach(item => { partRatingAttempted.add(item.id); partRatingPending.add(item.id); });
-  try {
-    for (let index = 0; index < targets.length; index += 20) {
-      const chunk = targets.slice(index, index + 20);
-      const unresolved = targets.slice(index);
-      try {
-        const result = await api.call('partRatings', { parts: chunk.map(item => ({ id: item.id, url: item.url })) }, { signal });
-        if (details.value?.url !== owner || route.value.name !== 'details') { unresolved.forEach(item => partRatingAttempted.delete(item.id)); return; }
-        result.ratings.forEach(rating => {
-          const item = details.value?.parts?.find(part => part.id === rating.id);
-          if (item) { item.rezkaRating = rating.score; item.rezkaVotes = rating.votes; }
-        });
-      } catch {
-        if (signal.aborted || details.value?.url !== owner || route.value.name !== 'details') { unresolved.forEach(item => partRatingAttempted.delete(item.id)); return; }
-      }
-    }
-  } finally { targets.forEach(item => partRatingPending.delete(item.id)); }
-}
-function partRatingText(item: NonNullable<Details['parts']>[number]) {
-  if (item.rezkaRating) return item.rezkaRating;
-  return partRatingPending.has(item.id) || !partRatingAttempted.has(item.id) ? '…' : '—';
-}
 function partYear(item: NonNullable<Details['parts']>[number]) { return item.year?.replace(/\s*год.*$/iu, '') || t('Year unknown'); }
 async function toggleFranchiseParts(event: MouseEvent) {
   const toggle = event.currentTarget as HTMLButtonElement;
@@ -779,7 +753,6 @@ async function toggleFranchiseParts(event: MouseEvent) {
   target.focus({ preventScroll: true });
   target.scrollIntoView({ block: 'nearest', inline: 'nearest', behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
 }
-watch([() => route.value.name, () => details.value, () => partsExpanded.value], ([name, value]) => { if (name === 'details' && value) void loadPartRatings(); }, { flush: 'post' });
 async function setEpisodeWatched(change: WatchedChange) {
   const key = watchedKey(change);
   if (!status.value?.account || !status.value.capabilities.watched) return;
@@ -870,6 +843,7 @@ function updatePlaybackSelection(value: { details: Details; translatorId: string
   selectedSeason.value = value.episode?.season || 1; selectedEpisode.value = value.episode?.episode;
   requestedContinue = undefined;
 }
+function detailPosterFailed(event: Event) { const image = event.target as HTMLImageElement; if (!posterFailed(image.src)) image.style.display = 'none'; }
 async function closePlayer() { sourceKey = ''; playbackSource.value = undefined; playerOpen.value = false; await restoreFocus(); }
 async function openTrailer() {
   if (!details.value?.trailerAvailable || trailerOpen.value || playStarting.value || playerOpen.value) return;
@@ -1011,13 +985,13 @@ onBeforeUnmount(() => {
       <button class="profile-entry" data-nav-id="nav-profile" :class="{ active: route.name === 'profile' }" :aria-label="status?.account ? t('Account profile: {name}', { name: accountName }) : t('Profile, sign in')" @click="navigate({ name: 'profile', title: 'Profile' })"><span class="avatar" aria-hidden="true">{{ status?.account ? accountName.slice(0, 1).toUpperCase() : '○' }}</span><span class="profile-summary"><strong>{{ t('Profile') }}</strong><small>{{ status?.account ? accountName : t('Sign in to your account') }}</small></span></button>
       <button v-if="status?.account && sync.status === 'failed'" class="save-retry-icon" :aria-label="t('Check saved progress')" :title="t('Check saved progress')" @click="openModal('unsent')"><AppIcon name="refresh" /></button><button v-else-if="status?.account && episodeSyncError" class="save-retry-icon" :aria-label="t('Sync the episode again')" :title="t('Sync the episode again')" :disabled="sync.count > 0" @click="retryEpisodeSync"><AppIcon name="refresh" /></button>
     </div></div></aside>
-    <main ref="scroller" class="content-area" @focusin="followFocus" :class="{ 'collections-screen': route.name === 'collections' }" @scroll.passive="maybeLoadMore"><header v-if="route.name !== 'home' && route.name !== 'details' && route.name !== 'person'" class="page-header"><h1>{{ t(route.title) }}</h1></header><h1 v-else-if="route.name === 'home'" class="sr-only">{{ t('What shall we watch today?') }}</h1>
+    <main ref="scroller" class="content-area" @focusin="followFocus" :class="{ 'collections-screen': route.name === 'collections' }" @scroll.passive="maybeLoadMore"><header v-if="route.name !== 'home' && route.name !== 'details' && route.name !== 'person'" class="page-header"><h1>{{ route.collection ? siteText(route.title) : t(route.title) }}</h1></header><h1 v-else-if="route.name === 'home'" class="sr-only">{{ t('What shall we watch today?') }}</h1>
       <div v-if="visibleWarnings.length" class="warning-strip" role="status">{{ visibleWarnings.join(' · ') }}</div>
       <div v-if="watchedPending.size || watchedNote || watchedError" class="sync-notice" :class="{ failed: !!watchedError }" role="status"><span>{{ watchedError || (watchedPending.size ? t('Updating watched marks…') : watchedNote) }}</span><button v-if="watchedError" @click="retryWatched">{{ t('Retry marks') }}</button><button v-else-if="!watchedPending.size" @click="watchedNote = ''" :aria-label="t('Close the watched episodes notification')">×</button></div>
       <template v-if="route.name === 'home'"><section v-for="shelf in visibleShelves" :key="shelf.id" class="shelf"><div class="section-heading"><div><h2>{{ t(shelf.title) }}</h2><p>{{ t(shelf.subtitle) }}</p></div><button class="quiet see-all" :disabled="!shelf.items.length" type="button" :data-nav-id="`all-${shelf.id}`" :aria-label="t('See all: {name}', { name: t(shelf.title) })" @click="seeAll(shelf)">{{ t('See all') }}</button></div><SkeletonView v-if="shelf.loading && !shelf.items.length" kind="shelves" /><div v-if="shelf.error" class="empty-state compact" role="alert"><p>{{ shelf.error }}</p><button @click="loadShelf(shelf)">{{ t('Retry') }}</button></div><div v-else-if="!shelf.loading && !shelf.items.length" class="empty-state compact"><span aria-hidden="true">{{ shelf.id === 'continue' ? '▷' : '＋' }}</span><div><h3>{{ t(shelf.id === 'continue' ? 'Your history starts with the first film' : shelf.id === 'bookmarks' ? 'Your future favourites' : 'Nothing here yet') }}</h3><p>{{ t(shelf.id === 'continue' ? 'Items from your account will appear here.' : shelf.id === 'bookmarks' ? 'Add films and series to your lists from their pages.' : 'Try refreshing this section a little later.') }}</p></div></div><div v-if="shelf.items.length" class="poster-row"><PosterCard v-for="item in shelf.items" :key="item.id" :item="item" :context="shelf.id" @select="openContent" /></div></section></template>
       <template v-else-if="route.name === 'search' || route.name === 'catalog' || route.name === 'collections' || route.name === 'bookmarks' || route.name === 'continue'">
         <template v-if="route.name === 'search'"><form class="search-form" @submit.prevent="search(true)"><label class="sr-only" for="search-query">{{ t('Film or series title') }}</label><input id="search-query" v-model="query" name="query" data-nav-id="search-input" data-autofocus :placeholder="t('Film or series title…')" type="search" autocomplete="off" @input="scheduleSuggestions" @keydown="navigateSearchInput" /><button class="primary" data-nav-id="search-submit" type="submit" @keydown.left="focusSearchElement($event, '#search-query')" @keydown.down="focusSearchElement($event, belowSearch)">{{ t('Find') }}</button></form>
-          <section v-if="suggestions.length" class="search-suggestions" role="region" :aria-label="t('Suggestions')"><button v-for="(item, index) in suggestions" :key="item.id" class="search-suggestion" :data-nav-id="`suggest-${item.id}`" type="button" @click="openSuggestion(item)" @keydown.up="index === 0 && focusSearchElement($event, '[data-nav-id=search-submit]')"><span class="search-suggestion-title">{{ item.title }}</span><span class="search-suggestion-meta">{{ [facets.category.of(item) && facets.category.name(facets.category.of(item)), item.meta].filter(Boolean).join(' · ') }}</span><span v-if="item.rating" class="search-suggestion-rating">{{ item.rating }}</span></button></section>
+          <section v-if="suggestions.length" class="search-suggestions" role="region" :aria-label="t('Suggestions')"><button v-for="(item, index) in suggestions" :key="item.id" class="search-suggestion" :data-nav-id="`suggest-${item.id}`" type="button" @click="openSuggestion(item)" @keydown.up="index === 0 && focusSearchElement($event, '[data-nav-id=search-submit]')"><span class="search-suggestion-title">{{ siteTitle(item) }}</span><span class="search-suggestion-meta">{{ [facets.category.of(item) && facets.category.name(facets.category.of(item)), item.originalTitle !== siteTitle(item) && item.originalTitle, siteMeta(item.meta)].filter(Boolean).join(' · ') }}</span><span v-if="item.rating" class="search-suggestion-rating">{{ item.rating }}</span></button></section>
           <section v-if="searchHistory.length && !suggestions.length" class="search-history" role="region" :aria-label="t('Recent searches')"><div class="search-history-heading"><span>{{ t('Recent searches') }}</span><button class="quiet" data-nav-id="search-clear" type="button" @click="clearSearchHistory" @keydown.up="focusSearchElement($event, '[data-nav-id=search-submit]')" @keydown.left="focusSearchElement($event, '.search-history-query:last-child')" @keydown.down="focusSearchElement($event, belowHistory)">{{ t('Clear') }}</button></div><div class="search-history-items"><button v-for="item in searchHistory" :key="item" class="search-history-query" type="button" @click="repeatSearch(item)" @keydown="navigateSearchHistory">{{ item }}</button></div></section>
           <div v-if="searchFacets.length" class="bookmarks-toolbar catalog-toolbar search-filters" @keydown.up="leaveSearchFilters"><TvSelect v-for="facet in searchFacets" :key="facet.name" :label="facet.label" :model-value="searchFilters[facet.name]" :options="facet.options" @change="filterSearch(facet.name, String($event))" /></div></template>
         <div v-if="route.name === 'bookmarks'" class="bookmarks-toolbar bookmarks-lists"><TvSelect :label="t('Account list')" :model-value="selectedList" :options="[{ value: '', label: t('All bookmarks') }, ...lists.map(list => ({ value: list.id, label: `${list.name}${list.count === undefined ? '' : ` (${list.count})`}` }))]" @update:model-value="selectedList = String($event)" @change="loadCards(false, beginRequest())" /><button type="button" data-nav-id="list-new" @click="editList('list-new')">{{ t('New list') }}</button><template v-if="currentList"><button type="button" data-nav-id="list-rename" @click="editList('list-rename')">{{ t('Rename') }}</button><button type="button" data-nav-id="list-delete" @click="editList('list-delete')">{{ t('Delete list') }}</button></template><p v-if="listsError" class="error-text" role="alert">{{ listsError }}</p></div>
@@ -1032,7 +1006,7 @@ onBeforeUnmount(() => {
         <template v-if="updates">
           <p v-if="!shownUpdates.length" class="empty-message" role="status">{{ t(status?.account && updatesScope === 'mine' ? 'No new episodes of your series in the last week. Your series are those in your bookmarks and in Continue watching.' : 'Nothing here yet') }}</p>
           <p v-if="updatesPartial && status?.account && updatesScope === 'mine'" class="muted">{{ t('You have many bookmarks, so only the first ones were checked.') }}</p>
-          <section v-for="day in updateDays" :key="day.date" class="update-day" :aria-label="day.label"><h2>{{ day.label }}</h2><div class="update-list"><button v-for="item in day.items" :key="`${item.id}-${item.season}-${item.episode}`" class="update-row" type="button" :data-nav-id="`update-${item.date}-${item.id}-${item.season}-${item.episode}`" @click="openUpdate(item)"><span class="update-title"><AppIcon v-if="item.mine && updatesScope === 'all'" name="bookmark" />{{ item.title }}</span><span class="update-episode">{{ t('Season {season} · Episode {episode}', { season: item.season, episode: item.lastEpisode ? `${item.episode}–${item.lastEpisode}` : item.episode }) }}</span><span class="update-voices">{{ item.voices.join(', ') }}</span></button></div></section>
+          <section v-for="day in updateDays" :key="day.date" class="update-day" :aria-label="day.label"><h2>{{ day.label }}</h2><div class="update-list"><button v-for="item in day.items" :key="`${item.id}-${item.season}-${item.episode}`" class="update-row" type="button" :data-nav-id="`update-${item.date}-${item.id}-${item.season}-${item.episode}`" @click="openUpdate(item)"><span class="update-title"><AppIcon v-if="item.mine && updatesScope === 'all'" name="bookmark" />{{ siteTitle(item) }}</span><span class="update-episode">{{ t('Season {season} · Episode {episode}', { season: item.season, episode: item.lastEpisode ? `${item.episode}–${item.lastEpisode}` : item.episode }) }}</span><span class="update-voices">{{ item.voices.map(siteText).join(', ') }}</span></button></div></section>
         </template>
       </template>
       <template v-else-if="route.name === 'details'">
@@ -1040,23 +1014,23 @@ onBeforeUnmount(() => {
         <div v-if="screenError" class="error-box" role="alert"><p>{{ screenError }}</p><button @click="loadDetails(beginRequest())">{{ t('Retry') }}</button></div>
         <article v-if="details" class="title-detail" :aria-busy="loading">
           <div class="detail-hero">
-            <div class="detail-artwork"><img v-if="details.poster" :key="details.poster" :src="details.poster" :alt="details.title" width="360" height="540" @error="($event.target as HTMLImageElement).style.display = 'none'" /><span class="detail-artwork-fallback" aria-hidden="true">{{ details.title.slice(0, 1) }}</span><span v-if="details.rating?.trim() && !detailRatings.length" class="detail-rating">{{ details.rating }}</span></div>
+            <div class="detail-artwork"><img v-if="sitePoster(details)" :key="sitePoster(details)" :src="sitePoster(details)" :alt="siteTitle(details)" width="360" height="540" @error="detailPosterFailed" /><span class="detail-artwork-fallback" aria-hidden="true">{{ siteTitle(details).slice(0, 1) }}</span><span v-if="details.rating?.trim() && !detailRatings.length" class="detail-rating">{{ details.rating }}</span></div>
             <div class="detail-info">
               <div class="detail-heading">
-                <div class="detail-title"><h1>{{ details.title }}</h1><p v-if="details.originalTitle?.trim()" class="detail-original-title">{{ details.originalTitle }}</p></div>
+                <div class="detail-title"><h1>{{ siteTitle(details) }}</h1><p v-if="details.originalTitle?.trim() && details.originalTitle.trim() !== siteTitle(details)" class="detail-original-title">{{ details.originalTitle }}</p></div>
                 <ul v-if="detailRatings.length" class="detail-ratings" :aria-label="t('Ratings')"><li v-for="rating in detailRatings" :key="rating.source"><span>{{ siteText(rating.source) }}</span><strong>{{ rating.score }}</strong><small v-if="rating.votes?.trim()">{{ t('Votes: {n}', { n: rating.votes }) }}</small></li></ul>
               </div>
               <dl v-if="detailFacts.length" class="detail-facts"><div v-for="fact in detailFacts" :key="fact.label"><dt>{{ fact.label }}</dt><dd>{{ fact.value }}</dd></div></dl>
-              <ul v-if="details.rankings?.length" class="detail-rankings" :aria-label="t('List rankings')"><li v-for="ranking in details.rankings" :key="`${ranking.name}:${ranking.place || ''}`"><strong v-if="ranking.place">№ {{ ranking.place }}</strong><span>{{ ranking.name }}</span></li></ul>
-              <div class="detail-synopsis"><p :class="{ expanded: descriptionExpanded }">{{ details.description || t('The source did not provide a description.') }}</p><button v-if="details.description.length > 280" class="quiet" :aria-expanded="descriptionExpanded" @click="descriptionExpanded = !descriptionExpanded">{{ t(descriptionExpanded ? 'Collapse description' : 'Full description') }}</button></div>
-              <ul v-if="detailGenres.length" class="detail-genres" :aria-label="t('Genres')"><li v-for="genre in detailGenres" :key="genre">{{ genre }}</li></ul>
+              <ul v-if="details.rankings?.length" class="detail-rankings" :aria-label="t('List rankings')"><li v-for="ranking in details.rankings" :key="`${ranking.name}:${ranking.place || ''}`"><strong v-if="ranking.place">№ {{ ranking.place }}</strong><span>{{ siteText(ranking.name) }}</span></li></ul>
+              <div class="detail-synopsis"><p :class="{ expanded: descriptionExpanded }">{{ siteText(details.description) || t('The source did not provide a description.') }}</p><button v-if="details.description.length > 280" class="quiet" :aria-expanded="descriptionExpanded" @click="descriptionExpanded = !descriptionExpanded">{{ t(descriptionExpanded ? 'Collapse description' : 'Full description') }}</button></div>
+              <ul v-if="detailGenres.length" class="detail-genres" :aria-label="t('Genres')"><li v-for="genre in detailGenres" :key="genre">{{ siteText(genre) }}</li></ul>
               <div class="detail-actions">
                 <button class="primary" data-nav-id="detail-play" data-autofocus :disabled="loading || playStarting || !selectionKey" @click="play" @keydown.down="focusVoiceover"><AppIcon name="play" />{{ playStarting ? t('Preparing video') : chosenEpisode ? t('Watch · episode {n}', { n: chosenEpisode.episode }) : t('Watch') }}</button>
                 <button v-if="status?.account" data-nav-id="detail-bookmark" :class="{ bookmarked: detailBookmarked === true }" :aria-pressed="detailBookmarked === undefined ? undefined : detailBookmarked" @click="openModal('bookmark')"><AppIcon name="bookmark" />{{ t(detailBookmarked === true ? 'Bookmarked' : detailBookmarked === false ? 'Add bookmark' : 'Bookmarks') }}</button>
                 <button v-if="details.trailerAvailable" data-nav-id="detail-trailer" :disabled="trailerLoading || playStarting" @click="openTrailer"><AppIcon name="play" />{{ t('Trailer') }}</button>
               </div>
               <div class="detail-selectors">
-                <TvSelect :label="t('Voiceover')" :model-value="translator" :disabled="loading || playStarting || !details.translators.length" :options="details.translators.map(item => ({ value: item.id, label: t(item.name) }))" @update:model-value="translator = String($event)" @change="changeTranslator" @keydown.up="focusWatch" />
+                <TvSelect :label="t('Voiceover')" :model-value="translator" :disabled="loading || playStarting || !details.translators.length" :options="details.translators.map(item => ({ value: item.id, label: item.name === 'Default voiceover' ? t(item.name) : siteText(item.name) }))" @update:model-value="translator = String($event)" @change="changeTranslator" @keydown.up="focusWatch" />
               </div>
               <div v-if="sourceError" class="detail-source-error" role="alert"><p>{{ sourceError }}</p><button @click="prepareSource(true)">{{ t('Retry loading the video') }}</button></div>
               <p v-if="details.type === 'series' && !episodes.length && !loading" class="muted">{{ t('No episodes are available with this voiceover.') }}</p>
@@ -1064,16 +1038,16 @@ onBeforeUnmount(() => {
           </div>
           <section v-if="details.type === 'series' && seasons.length" class="detail-episodes" :aria-label="t('Choose an episode')">
             <div class="detail-episodes-heading"><h2>{{ t('Episodes') }}</h2><TvSelect :label="t('Season')" :model-value="selectedSeason" :disabled="loading || playStarting" :options="seasons.map(item => ({ value: item, label: t('Season {n}', { n: item }) }))" @update:model-value="selectedSeason = Number($event)" @change="changeSeason" /><span class="detail-episode-count">{{ episodes.length }}</span></div>
-            <div class="episode-grid"><button v-for="item in episodes" :key="item.episode" :data-nav-id="`episode-${item.season}-${item.episode}`" :class="{ selected: selectedEpisode === item.episode }" :aria-label="t(item.watched ? 'Episode {n}, watched' : 'Episode {n}', { n: item.episode })" :aria-pressed="selectedEpisode === item.episode" :disabled="loading || playStarting" @click="selectedEpisode = item.episode" @keydown.down="focusSchedule"><span class="episode-number">{{ String(item.episode).padStart(2, '0') }}</span><span class="episode-name">{{ item.title || t('Episode {n}', { n: item.episode }) }}</span><span v-if="item.watched" class="episode-watched">{{ t('Watched') }}</span></button></div>
+            <div class="episode-grid"><button v-for="item in episodes" :key="item.episode" :data-nav-id="`episode-${item.season}-${item.episode}`" :class="{ selected: selectedEpisode === item.episode }" :aria-label="t(item.watched ? 'Episode {n}, watched' : 'Episode {n}', { n: item.episode })" :aria-pressed="selectedEpisode === item.episode" :disabled="loading || playStarting" @click="selectedEpisode = item.episode" @keydown.down="focusSchedule"><span class="episode-number">{{ String(item.episode).padStart(2, '0') }}</span><span class="episode-name">{{ siteText(item.title) || t('Episode {n}', { n: item.episode }) }}</span><span v-if="item.watched" class="episode-watched">{{ t('Watched') }}</span></button></div>
           </section>
           <section v-if="details.type === 'series' && orderedScheduleEpisodes.length" class="detail-schedule" role="region" :aria-label="t('Release schedule')">
             <div class="detail-extra-heading"><div><p class="eyebrow">{{ t('HDREZKA SCHEDULE') }}</p><h2>{{ t('Release schedule') }}</h2></div><TvSelect v-if="scheduleSeasons.length > 1" :label="t('Schedule season')" :model-value="selectedScheduleSeason || scheduleSeasons[0] || 1" :options="scheduleSeasons.map(item => ({ value: item, label: t('Season {n}', { n: item }) }))" @update:model-value="changeScheduleSeason" /></div>
-            <div class="schedule-list" role="table" :aria-label="t('Episodes and release dates')"><div v-for="item in visibleScheduleEpisodes" :key="`${item.season}:${item.episode}`" class="schedule-row" :class="{ current: item.current, upcoming: item.state === 'upcoming' }" role="row"><span class="schedule-number" role="cell"><b>{{ String(item.episode).padStart(2, '0') }}</b><small>{{ t('Season {n}', { n: item.season }) }}</small></span><span class="schedule-title" role="cell"><strong>{{ item.title || t('Episode {n}', { n: item.episode }) }}</strong><small v-if="item.originalTitle">{{ item.originalTitle }}</small></span><span class="schedule-date" role="cell">{{ item.airDate || t('Date to be confirmed') }}</span><span class="schedule-state" :class="item.state" role="cell">{{ item.state === 'aired' ? t('Released') : item.relative || t('Upcoming') }}</span></div></div>
+            <div class="schedule-list" role="table" :aria-label="t('Episodes and release dates')"><div v-for="item in visibleScheduleEpisodes" :key="`${item.season}:${item.episode}`" class="schedule-row" :class="{ current: item.current, upcoming: item.state === 'upcoming' }" role="row"><span class="schedule-number" role="cell"><b>{{ String(item.episode).padStart(2, '0') }}</b><small>{{ t('Season {n}', { n: item.season }) }}</small></span><span class="schedule-title" role="cell"><strong>{{ siteText(item.title) || t('Episode {n}', { n: item.episode }) }}</strong><small v-if="item.originalTitle && item.originalTitle !== siteText(item.title)">{{ item.originalTitle }}</small></span><span class="schedule-date" role="cell">{{ siteText(item.airDate) || t('Date to be confirmed') }}</span><span class="schedule-state" :class="item.state" role="cell">{{ item.state === 'aired' ? t('Released') : siteText(item.relative) || t('Upcoming') }}</span></div></div>
             <button v-if="orderedScheduleEpisodes.length > 3" class="quiet schedule-toggle" type="button" :aria-expanded="scheduleExpanded" @click="scheduleExpanded = !scheduleExpanded">{{ t(scheduleExpanded ? 'Collapse' : 'Expand') }}</button>
           </section>
-          <section v-if="details.parts?.length" class="shelf detail-parts" role="region" :aria-label="details.franchiseTitle || t('All parts')">
-            <div class="section-heading"><h2>{{ details.franchiseTitle || t('All parts') }}</h2></div>
-            <div class="franchise-list" role="list"><button v-for="item in visibleFranchiseParts" :key="`${item.id}:${item.order}`" class="franchise-row" :class="{ current: item.current }" :data-nav-id="item.current ? undefined : `part-${item.id}`" :disabled="item.current" :aria-label="`${item.order}. ${item.title}, ${partYear(item)}, HDRezka ${partRatingText(item)}${item.current ? t(', current part') : ''}`" @click="openContent(item)"><span class="part-order">{{ String(item.order).padStart(2, '0') }}</span><span class="part-copy"><strong class="franchise-title">{{ item.title }}</strong><small>{{ partYear(item) }}</small></span><span class="franchise-rating"><span class="franchise-rating-main">HDRezka <strong>{{ partRatingText(item) }}</strong></span><small v-if="item.rezkaVotes">{{ t('Votes: {n}', { n: item.rezkaVotes }) }}</small></span><span v-if="item.current" class="part-current">{{ t('Now') }}</span></button></div>
+          <section v-if="details.parts?.length" class="shelf detail-parts" role="region" :aria-label="siteText(details.franchiseTitle) || t('All parts')">
+            <div class="section-heading"><h2>{{ siteText(details.franchiseTitle) || t('All parts') }}</h2></div>
+            <div class="franchise-list" role="list"><button v-for="item in visibleFranchiseParts" :key="`${item.id}:${item.order}`" class="franchise-row" :class="{ current: item.current }" :data-nav-id="item.current ? undefined : `part-${item.id}`" :disabled="item.current" :aria-label="`${item.order}. ${siteTitle(item)}, ${partYear(item)}${item.rating ? `, ${t('Kinopoisk')} ${item.rating}` : ''}${item.current ? t(', current part') : ''}`" @click="openContent(item)"><span class="part-order">{{ String(item.order).padStart(2, '0') }}</span><span class="part-copy"><strong class="franchise-title">{{ siteTitle(item) }}</strong><small>{{ partYear(item) }}</small></span><span class="franchise-rating"><span v-if="item.rating" class="franchise-rating-main">{{ t('Kinopoisk') }} <strong>{{ item.rating }}</strong></span></span><span v-if="item.current" class="part-current">{{ t('Now') }}</span></button></div>
             <button v-if="details.parts.length > 3" class="quiet franchise-toggle" type="button" :aria-expanded="partsExpanded" @click="toggleFranchiseParts">{{ t(partsExpanded ? 'Collapse' : 'Expand') }}</button>
           </section>
           <section v-if="detailPeople.length" class="shelf detail-people" role="region" :aria-label="t('Cast')"><div class="section-heading"><h2>{{ t('Cast') }}</h2></div><div class="poster-row people-row"><button v-for="item in detailPeople" :key="item.id" class="poster-card person-card" :data-nav-id="`person-${item.id}`" :aria-label="item.name" @click="openPerson(item)"><span class="poster-image"><img v-if="item.photo" :src="item.photo" alt="" width="300" height="450" loading="lazy" decoding="async" @error="($event.target as HTMLImageElement).style.display = 'none'" /><span class="poster-fallback" aria-hidden="true">{{ item.name.slice(0, 1) }}</span></span><span class="poster-title">{{ item.name }}</span><span class="poster-meta">{{ item.role }}</span></button></div></section>
@@ -1084,8 +1058,8 @@ onBeforeUnmount(() => {
         <SkeletonView v-if="loading && !person" kind="details" />
         <div v-if="screenError" class="error-box" role="alert"><p>{{ screenError }}</p><button @click="loadPerson(beginRequest())">{{ t('Retry') }}</button></div>
         <article v-if="person" class="person-detail" :aria-busy="loading">
-          <div class="person-hero"><div class="person-photo"><img v-if="person.photo" :src="person.photo" :alt="person.name" width="360" height="480" @error="($event.target as HTMLImageElement).style.display = 'none'" /><span aria-hidden="true">{{ person.name.slice(0, 1) }}</span></div><div class="person-info"><p class="eyebrow">{{ t('FILMOGRAPHY') }}</p><h1>{{ person.name }}</h1><p v-if="person.originalName && person.originalName !== person.name" class="detail-original-title">{{ person.originalName }}</p><dl v-if="person.facts?.length" class="person-facts"><div v-for="fact in person.facts" :key="fact.label"><dt>{{ fact.label }}</dt><dd>{{ fact.value }}</dd></div></dl></div></div>
-          <section v-for="career in person.careers" :key="career.role" class="shelf person-career" role="region" :aria-label="career.role"><div class="section-heading"><div><h2>{{ career.role }}</h2><p v-if="career.summary">{{ career.summary }}</p></div><span v-if="career.summary" class="career-summary">{{ career.summary }}</span></div><div class="poster-grid"><PosterCard v-for="item in career.items" :key="item.id" :item="item" :context="`career-${person.id}-${career.role}`" @select="openContent" /></div></section>
+          <div class="person-hero"><div class="person-photo"><img v-if="person.photo" :src="person.photo" :alt="personName" width="360" height="480" @error="($event.target as HTMLImageElement).style.display = 'none'" /><span aria-hidden="true">{{ personName.slice(0, 1) }}</span></div><div class="person-info"><p class="eyebrow">{{ t('FILMOGRAPHY') }}</p><h1>{{ personName }}</h1><p v-if="person.originalName && person.originalName !== personName" class="detail-original-title">{{ person.originalName }}</p><dl v-if="person.facts?.length" class="person-facts"><div v-for="fact in person.facts" :key="fact.label"><dt>{{ siteText(fact.label) }}</dt><dd>{{ siteText(fact.value) }}</dd></div></dl></div></div>
+          <section v-for="career in person.careers" :key="career.role" class="shelf person-career" role="region" :aria-label="siteText(career.role)"><div class="section-heading"><h2>{{ siteText(career.role) }}</h2><span v-if="career.summary" class="career-summary">{{ siteText(career.summary) }}</span></div><div class="poster-grid"><PosterCard v-for="item in career.items" :key="item.id" :item="item" :context="`career-${person.id}-${career.role}`" @select="openContent" /></div></section>
         </article>
       </template>
       <SettingsScreen v-else-if="route.name === 'settings'" :preferences="preferences" :mirror="mirror" :mirrors="mirrors" :error="accountError" @preferences="updatePreferences" @mirror="changeMirror" @retry="initialize()" />
@@ -1104,7 +1078,7 @@ onBeforeUnmount(() => {
       </template>
     </main>
   </div>
-  <div v-if="trailerOpen" class="modal-backdrop trailer-backdrop" data-focus-scope><section class="trailer-dialog" role="dialog" aria-modal="true" :aria-label="t('Trailer · {title}', { title: details?.title || route.title })"><header><div><p class="eyebrow">{{ t('TRAILER') }}</p><h2>{{ t('Trailer · {title}', { title: details?.title || route.title }) }}</h2></div><button data-autofocus data-nav-id="trailer-close" type="button" :aria-label="t('Close trailer')" @click="closeTrailer"><AppIcon name="close" /></button></header><div class="trailer-frame"><iframe v-if="trailerUrl && trailerStarted" :src="trailerUrl" :title="t('Trailer · {title}', { title: details?.title || route.title })" tabindex="-1" allow="autoplay; encrypted-media; picture-in-picture" allowfullscreen /><div v-else-if="trailerUrl" class="trailer-ready"><button data-nav-id="trailer-start" class="primary" type="button" @click="startTrailer"><AppIcon name="play" />{{ t('Play trailer') }}</button></div><div v-else-if="trailerLoading" class="trailer-loading" role="status"><span class="skeleton-block" /><p>{{ t('Loading trailer') }}</p></div><div v-else class="trailer-error" role="alert"><p>{{ trailerError || t('The trailer is unavailable right now.') }}</p></div></div></section></div>
+  <div v-if="trailerOpen" class="modal-backdrop trailer-backdrop" data-focus-scope><section class="trailer-dialog" role="dialog" aria-modal="true" :aria-label="t('Trailer · {title}', { title: details ? siteTitle(details) : route.title })"><header><div><p class="eyebrow">{{ t('TRAILER') }}</p><h2>{{ t('Trailer · {title}', { title: details ? siteTitle(details) : route.title }) }}</h2></div><button data-autofocus data-nav-id="trailer-close" type="button" :aria-label="t('Close trailer')" @click="closeTrailer"><AppIcon name="close" /></button></header><div class="trailer-frame"><iframe v-if="trailerUrl && trailerStarted" :src="trailerUrl" :title="t('Trailer · {title}', { title: details ? siteTitle(details) : route.title })" tabindex="-1" allow="autoplay; encrypted-media; picture-in-picture" allowfullscreen /><div v-else-if="trailerUrl" class="trailer-ready"><button data-nav-id="trailer-start" class="primary" type="button" @click="startTrailer"><AppIcon name="play" />{{ t('Play trailer') }}</button></div><div v-else-if="trailerLoading" class="trailer-loading" role="status"><span class="skeleton-block" /><p>{{ t('Loading trailer') }}</p></div><div v-else class="trailer-error" role="alert"><p>{{ trailerError || t('The trailer is unavailable right now.') }}</p></div></div></section></div>
   <div v-if="modal" class="modal-backdrop" data-focus-scope><section class="dialog" role="dialog" aria-modal="true" aria-labelledby="modal-title"><template v-if="modal === 'bookmark'"><p class="eyebrow">{{ t('ACCOUNT LISTS') }}</p><h2 id="modal-title">{{ t('My bookmarks') }}</h2><TvSelect :label="t('Choose a list')" :model-value="selectedList" :disabled="modalBusy" :options="lists.map(list => ({ value: list.id, label: list.name }))" @update:model-value="selectedList = String($event)" /><p v-if="listsError" class="error-text">{{ listsError }}</p><p v-if="!lists.length && !listsError" class="muted">{{ t('You have no bookmark lists yet. Create one to add titles to it.') }}</p><div class="actions"><button class="primary" :disabled="modalBusy || !selectedList" @click="setBookmark(true)">{{ t('Add') }}</button><button :disabled="modalBusy || !selectedList" @click="setBookmark(false)">{{ t('Remove from list') }}</button><button :disabled="modalBusy" @click="switchModal('list-new')">{{ t('New list') }}</button><button :disabled="modalBusy" @click="closeModal">{{ t('Close') }}</button></div></template><template v-else-if="modal === 'list-new' || modal === 'list-rename'"><h2 id="modal-title">{{ t(modal === 'list-new' ? 'New list' : 'Rename the list') }}</h2><form class="list-form" @submit.prevent="saveList"><label>{{ t('List name') }}<input v-model="listName" data-autofocus maxlength="60" autocomplete="off" :disabled="modalBusy" /></label><div class="actions"><button class="primary" type="submit" :disabled="modalBusy || !listName.trim()">{{ t(modal === 'list-new' ? 'Create' : 'Save') }}</button><button type="button" :disabled="modalBusy" @click="newListForTitle ? switchModal('bookmark') : closeModal()">{{ t('Cancel') }}</button></div></form></template><template v-else-if="modal === 'list-delete'"><h2 id="modal-title">{{ t('Delete the list “{name}”?', { name: currentList?.name || '' }) }}</h2><p class="muted">{{ currentList?.count ? t('The list and its bookmarks ({n}) will be deleted from your HDRezka account. This cannot be undone.', { n: currentList.count }) : t('The list will be deleted from your HDRezka account. This cannot be undone.') }}</p><div class="actions"><button class="primary" :disabled="modalBusy" @click="closeModal">{{ t('Keep the list') }}</button><button :disabled="modalBusy" @click="saveList">{{ t('Delete list') }}</button></div></template><template v-else-if="modal === 'logout'"><h2 id="modal-title">{{ t('Sign out of your account?') }}</h2><p class="muted">{{ t('Your bookmarks and watch history will be available after you sign in again.') }}</p><div class="actions"><button class="primary" :disabled="modalBusy" @click="closeModal">{{ t('Stay') }}</button><button :disabled="modalBusy" @click="logout">{{ t('Sign out') }}</button></div></template><template v-else><p class="eyebrow">{{ t('UNSAVED PROGRESS') }}</p><h2 id="modal-title">{{ t('Choose the current position') }}</h2><p>{{ t('Items left on this device: {n}. They have not been written to local storage yet.', { n: sync.count }) }}</p><p class="muted">{{ t('Sending again also updates the selected episode on HDRezka. If you have since watched on another device, keep its newer episode and delete this queue.') }}</p><p v-if="sync.error" class="error-text">{{ sync.error }}</p><div class="actions"><button class="primary" @click="retrySaves(); closeModal()">{{ t('Save again') }}</button><button @click="discardSaves">{{ t('Delete the queue only') }}</button><button @click="closeModal">{{ t('Decide later') }}</button></div></template><p v-if="modalError" class="error-text" role="alert">{{ modalError }}</p><p v-if="modalBusy" role="status">{{ t('Working…') }}</p></section></div>
   <VideoPlayer v-if="playerOpen && details" ref="playerRef" :details="details" :translator-id="translator" :episode="chosenEpisode" :prepared-source="playbackSource" :start-at="startAt" :preferences="preferences" :sync-status="sync.status" :sync-error="sync.error" :episode-sync-error="episodeSyncError" :episode-retry-blocked="sync.count > 0" :pending-positions="pendingPositions" :progress-supported="!!status?.account && status.capabilities.progress === true" :watched-supported="!!status?.account && status.capabilities.watched === true" :watched-busy="watchedPending.size > 0" :watched-error="watchedError" :watched-note="watchedNote" @close="closePlayer" @position="rememberPlaying" @selection="updatePlaybackSelection" @save="saveProgress" @preferences="updatePreferences" @retry-save="retrySaves" @retry-episode-sync="retryEpisodeSync" @watched="setEpisodeWatched" @retry-watched="retryWatched" />
 </template>

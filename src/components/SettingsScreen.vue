@@ -59,6 +59,7 @@ onBeforeUnmount(() => controller?.abort());
   <div class="settings-screen">
     <section class="settings-group" :aria-label="t('Interface')"><h2>{{ t('Interface') }}</h2>
       <TvSelect class="language-select" :label="t('Language')" :model-value="language" :options="languages" @change="setLanguage($event as Language)" />
+      <TvSelect :label="t('Translate from Russian')" :model-value="Number(preferences.translate)" :options="switchOptions" @change="set('translate', !!$event)" />
       <TvSelect :label="t('Cards per row')" :model-value="preferences.cards" :options="cardCounts.map(value => ({ value, label: String(value) }))" @change="set('cards', $event)" />
       <TvSelect :label="t('Backdrop from posters')" :model-value="Number(preferences.backdrop)" :options="switchOptions" @change="set('backdrop', !!$event)" />
       <TvSelect :label="t('Clock')" :model-value="Number(preferences.clock)" :options="switchOptions" @change="set('clock', !!$event)" />

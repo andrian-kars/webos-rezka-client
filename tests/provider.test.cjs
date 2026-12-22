@@ -9,6 +9,9 @@ const { parsePage, parseDetails, parseStreams, parseAccount, parseBookmarkLists,
 const fixture = name => fs.readFileSync(path.join(__dirname, 'fixtures/provider', `${name}.html`), 'utf8');
 const mirror = 'https://rezka.ag';
 const contentUrl = `${mirror}/series/drama/42-fixture.html`;
+// Windows keeps no Unix file modes, and creates symlinks only in Developer Mode. The TV is Linux.
+const assertPrivate = file => { if (process.platform !== 'win32') assert.equal(fs.statSync(file).mode & 0o777, 0o600); };
+const trySymlink = (target, link) => { try { fs.symlinkSync(target, link); return true; } catch (error) { if (process.platform === 'win32' && error.code === 'EPERM') return false; throw error; } };
 const progressDirectories = new Set();
 function setup(responses, origin = mirror, providerOptions = {}) {
   const calls = [];
@@ -25,7 +28,7 @@ const failCode = code => error => error.code === code && typeof error.retryable 
 
 test('public reads work without an account while account methods remain protected', async () => {
   const { provider } = setup([
-    fixture('catalog'), fixture('catalog'), fixture('details'), fixture('details'),
+    fixture('catalog'), fixture('catalog'), fixture('details'),
     { success: true, url: '[720p]https://cdn.example.org/video.mp4' },
     ...Array(5).fill(fixture('catalog')),
   ], mirror, { progressFile: progressFile() });
@@ -276,13 +279,15 @@ const suggestionList = items => `<div class="b-search__section_title">Найде
 test('suggestions read the title, the original title and year, and the rating', () => {
   const html = suggestionList([
     `<li><a href="${mirror}/films/fiction/31409-dyuna-2021.html"><span class="enty">Дюна</span> (Dune: Part One, 2021) <span class="rating"><i class="hd-tooltip"></i>7.95</span></a></li>`,
+    '<li><a href="/series/thriller/646-x-2008.html"><span class="enty">Во все тяжкие</span> (Breaking Bad, сериал, 2008-2013)</a></li>',
     '<li><a href="/series/drama/9-dyuna.html"><span class="enty">Дюна &amp; Ко</span></a></li>',
     '<li><a href="https://evil.example/films/8-x.html"><span class="enty">Evil</span></a></li>',
     '<li><a href="/films/fiction/31409-dyuna-2021.html"><span class="enty">Дюна</span></a></li>',
     '<li><a href="/films/7-x.html"></a></li>',
   ]);
   assert.deepEqual(parseSuggestions(html, mirror).items, [
-    { id: '31409', url: mirror + '/films/fiction/31409-dyuna-2021.html', title: 'Дюна', type: 'movie', meta: 'Dune: Part One, 2021', rating: '7.95' },
+    { id: '31409', url: mirror + '/films/fiction/31409-dyuna-2021.html', title: 'Дюна', type: 'movie', originalTitle: 'Dune: Part One', meta: '2021', rating: '7.95' },
+    { id: '646', url: mirror + '/series/thriller/646-x-2008.html', title: 'Во все тяжкие', type: 'series', originalTitle: 'Breaking Bad', meta: '2008-2013' },
     { id: '9', url: mirror + '/series/drama/9-dyuna.html', title: 'Дюна & Ко', type: 'series' },
   ]);
   for (const empty of ['', '<div>Ничего не найдено</div>']) assert.deepEqual(parseSuggestions(empty, mirror), { items: [] });
@@ -486,6 +491,33 @@ test('continue preserves true server watched state but never fabricates unknown 
   assert.equal(list.hasMore, false);
   assert.equal((await provider.dispatch('progress', { id:'42',url:contentUrl, season:1,episode:2 })).episode, 2);
   assert.equal(await provider.dispatch('progress', { id:'42',url:contentUrl, season:1,episode:1 }), null);
+});
+
+test('a title page that was just opened also starts its episodes, and is asked for again only when the site refuses', async () => {
+  const page = token => fixture('details').replace('</main>', `<input id="ctrl_favs" value="${token}"></main>`), video = {success:true,url:'[720p]https://cdn.example.org/video.m3u8'};
+  const {provider,calls} = setup([page('old'), video, video, {success:false}, page('new'), video, {success:false}, page('new'), {success:false}]);
+  const watch = episode => provider.dispatch('streams', {id:'42',url:contentUrl,translatorId:'1',season:1,episode});
+  await provider.dispatch('details', {url:contentUrl});
+  await watch(1); await watch(2);
+  assert.deepEqual(calls.map(call => call.form?.favs), [undefined, 'old', 'old']);
+  await watch(2);
+  assert.deepEqual(calls.slice(3).map(call => call.form?.favs), ['old', undefined, 'new']);
+  await assert.rejects(watch(2), failCode('SERVER_REJECTED'));
+  assert.equal(calls.length, 9);
+});
+
+test('a title page is not used after the account changes', async () => {
+  const {provider,calls} = setup([fixture('details'), fixture('details'), {success:true,url:'[720p]https://cdn.example.org/video.m3u8'}]);
+  await provider.dispatch('details', {url:contentUrl});
+  await provider.dispatch('logout');
+  await provider.dispatch('streams', {id:'42',url:contentUrl,translatorId:'1',season:1,episode:1});
+  assert.equal(calls.length, 3);
+});
+
+test('the IMDb number is read from the site\'s own redirect, and only from there', () => {
+  const withLink = address => parseDetails(fixture('details').replace('</main>', `<span class="b-post__info_rates imdb"><a href="/help/${Buffer.from(encodeURIComponent(address)).toString('base64')}/">IMDb</a>: <span class="bold">9.5</span></span></main>`), contentUrl, mirror).imdb;
+  assert.equal(withLink('https://www.imdb.com/title/tt0903747/'), 'tt0903747');
+  for (const address of ['https://evil.example/title/tt0903747/', 'https://www.imdb.com/name/nm0186505/', 'nonsense text']) assert.equal(withLink(address), undefined);
 });
 
 test('stream request uses documented page favs and flags and denies failed stream responses', async () => {
@@ -797,7 +829,7 @@ test('local position is durable and shared episode success requires server readb
   assert.match(calls[2].url,/^\/ajax\/send_save\/\?t=\d+$/);
   assert.equal(calls[2].headers.Referer,contentUrl);
   assert.deepEqual(calls[2].form,{post_id:'42',translator_id:'1',season:'1',episode:'1',current_time:123.5,duration:1000});
-  assert.equal(fs.statSync(file).mode&0o777,0o600);
+  assertPrivate(file);
   const restored=setup([fixture('account'),continuePage()],mirror,{progressFile:file});
   await restored.provider.dispatch('status',{});
   const value=await restored.provider.dispatch('progress',{id:'42',url:contentUrl,translatorId:'1',season:1,episode:1});
@@ -928,7 +960,8 @@ test('the one-minute episode throttle expires and never survives a backwards clo
 
 test('local progress storage refuses symlinks and startup never replays pending server writes', async t=>{
   const file=progressFile(t), target=path.join(path.dirname(file),'target.json');
-  const contents=JSON.stringify({version:1,entries:{}});fs.writeFileSync(target,contents);fs.symlinkSync(target,file);
+  const contents=JSON.stringify({version:1,entries:{}});fs.writeFileSync(target,contents);
+  if(!trySymlink(target,file)){t.skip('Windows allows symlinks only in Developer Mode');return;}
   const unsafe=setup([fixture('account')],mirror,{progressFile:file});
   await unsafe.provider.dispatch('status',{});
   await assert.rejects(unsafe.provider.dispatch('saveProgress',localSave),failCode('PROGRESS_STORAGE'));
@@ -1031,14 +1064,14 @@ test('same numeric translator with director flags produces distinct selectable s
   const single=parseDetails(fixture('movie-variants').replace(/<ul id="translators-list">[\s\S]*?<\/ul>/,''),movieUrl,mirror);
   assert.equal(single.selectedTranslatorId,'56~0~0~1');
   assert.equal(single.translators[0].id,'56~0~0~1');
-  const {provider,calls}=setup([fixture('movie-variants'),{success:true,url:'[720p]https://cdn.example.org/movie.mp4'},fixture('movie-variants'),{success:true,url:'[720p]https://cdn.example.org/movie.mp4'}]);
+  const {provider,calls}=setup([fixture('movie-variants'),{success:true,url:'[720p]https://cdn.example.org/movie.mp4'},{success:true,url:'[720p]https://cdn.example.org/movie.mp4'}]);
   const director=await provider.dispatch('streams',{id:'42',url:movieUrl,translatorId:'56~0~0~1'});
   const standard=await provider.dispatch('streams',{id:'42',url:movieUrl,translatorId:'56'});
   assert.equal(director.translatorId,'56~0~0~1');assert.equal(standard.translatorId,'56');
   assert.equal(calls[1].form.translator_id,'56');assert.equal(calls[1].form.is_director,'1');
-  assert.equal(calls[3].form.translator_id,'56');assert.equal(calls[3].form.is_director,'0');
+  assert.equal(calls[2].form.translator_id,'56');assert.equal(calls[2].form.is_director,'0');
   await assert.rejects(provider.dispatch('streams',{id:'42',url:movieUrl,translatorId:'56~0~0~2'}),failCode('INVALID_INPUT'));
-  assert.equal(calls.length,4);
+  assert.equal(calls.length,3);
 });
 
 test('director and standard positions persist separately and site saves receive numeric translator ids', async t=>{
@@ -1118,7 +1151,7 @@ test('legacy series histories migrate atomically to the most recent updatedAt pe
   assert.equal(store.get('91',first),null);assert.equal(store.get('91',latest).position,300);
   const retained=JSON.parse(fs.readFileSync(file,'utf8')).entries;
   assert.deepEqual(Object.keys(retained).filter(key=>key.startsWith('91:42:')),['91:42:2:1:3']);
-  assert.equal(Object.keys(retained).length,4);assert.equal(fs.statSync(file).mode&0o777,0o600);
+  assert.equal(Object.keys(retained).length,4);assertPrivate(file);
   const restarted=createProgressStore(file);assert.equal(restarted.get('91',insertedLastButOlder),null);assert.equal(restarted.get('91',latest).position,300);
 });
 
@@ -1137,11 +1170,11 @@ test('explicit episode zero survives voice parsing, streams and local progress w
   const special='<li class="b-simple_episode__item" data-season_id="10" data-episode_id="0">Серия 0</li>';
   assert.deepEqual(parseEpisodes(special).map(x=>[x.season,x.episode]),[[10,0]]);
   for(const invalid of [special.replace('data-episode_id="0"','data-episode_id=""'),special.replace(' data-episode_id="0"','')])assert.throws(()=>parseEpisodes(invalid),failCode('UNSUPPORTED_PROTOCOL'));
-  const {provider,calls}=setup([fixture('account'),fixture('details'),{success:true,seasons:'',episodes:special},fixture('details'),{success:true,url:'[720p]https://cdn.example.org/zero.mp4'},continuePage(10,0,'2')],mirror,{progressFile:progressFile(t)});
+  const {provider,calls}=setup([fixture('account'),fixture('details'),{success:true,seasons:'',episodes:special},{success:true,url:'[720p]https://cdn.example.org/zero.mp4'},continuePage(10,0,'2')],mirror,{progressFile:progressFile(t)});
   await provider.dispatch('status',{});
   assert.equal((await provider.dispatch('details',{url:contentUrl,translatorId:'2'})).episodes[0].episode,0);
   assert.equal((await provider.dispatch('streams',{id:'42',url:contentUrl,translatorId:'2',season:10,episode:0})).episode,0);
-  assert.equal(calls[4].form.episode,'0');
+  assert.equal(calls[3].form.episode,'0');
   const saved=await provider.dispatch('saveProgress',{...localSave,translatorId:'2',season:10,episode:0,localOnly:true});
   assert.equal(saved.localSaved,true);
   assert.equal((await provider.dispatch('progress',{id:'42',url:contentUrl,translatorId:'2',season:10,episode:0})).position,123.5);

@@ -60,7 +60,8 @@ test('sends same-origin form with scoped cookies and restores only the session f
   const first = transport(mirror, { sessionFile });
   assert.equal((await first.request('/login', { method: 'POST', form: { username: 'test', password: 'secret' } })).body, 'logged in');
   await first.saveSession();
-  assert.equal(fs.statSync(sessionFile).mode & 0o777, 0o600);
+  // Windows keeps no Unix file modes. The TV is Linux.
+  if (process.platform !== 'win32') assert.equal(fs.statSync(sessionFile).mode & 0o777, 0o600);
   assert.equal(fs.readFileSync(sessionFile, 'utf8').includes('secret'), false);
   assert.deepEqual(fs.readdirSync(dir), ['session.json']);
   const restored = transport(mirror, { sessionFile });
@@ -268,8 +269,10 @@ test('corrupt and symlink session files are rejected without revealing their con
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'rezka-session-'));
   t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
   const file = path.join(dir, 'session.json'), link = path.join(dir, 'link.json');
-  fs.writeFileSync(file, 'secret malformed session'); fs.symlinkSync(file, link);
-  for (const sessionFile of [file, link]) assert.throws(() => new RezkaTransport({ sessionFile }), code('SESSION_STORAGE'));
+  fs.writeFileSync(file, 'secret malformed session');
+  const files = [file, link];
+  try { fs.symlinkSync(file, link); } catch (error) { if (process.platform !== 'win32' || error.code !== 'EPERM') throw error; files.pop(); }
+  for (const sessionFile of files) assert.throws(() => new RezkaTransport({ sessionFile }), code('SESSION_STORAGE'));
 });
 
 test('decodes supported encodings and rejects damaged compression and truncated responses', async t => {

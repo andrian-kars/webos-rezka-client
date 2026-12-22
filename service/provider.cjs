@@ -109,20 +109,6 @@ function createProvider({ transport, progressFile, progress, lookup = dnsLookup 
     return items.filter(item => !hidden.has(item.id));
   }
   const shownPage = page => ({ ...page, items: shown(page.items) });
-  let quickRatingActive = 0;
-  const quickRatingQueue = [];
-  function withQuickRatingSlot(work) {
-    return new Promise((resolve, reject) => {
-      const run = async () => {
-        quickRatingActive++;
-        try { resolve(await work()); }
-        catch (error) { reject(error); }
-        finally { quickRatingActive--; quickRatingQueue.shift()?.(); }
-      };
-      if (quickRatingActive < 3) run();
-      else quickRatingQueue.push(run);
-    });
-  }
   function searchText(value) {
     if (typeof value !== 'string' || value.trim().length < 1 || value.length > 200) throw p.fail('INVALID_INPUT', 'Enter a search of up to 200 characters.');
     return value.trim();
@@ -171,6 +157,19 @@ function createProvider({ transport, progressFile, progress, lookup = dnsLookup 
     if (data?.success === true) return;
     if (data?.success === false) throw p.fail('AUTH_REQUIRED', /парол|password|логин|login|e-?mail/i.test(JSON.stringify(data.message ?? '')) ? 'The site rejected the username or password.' : 'The site rejected the sign-in.');
     throw p.fail('UNSUPPORTED_PROTOCOL', `The site answered the sign-in with an unexpected page: ${p.pageSummary(response.body, response.url)}`);
+  }
+  // A title's page also starts its video and trailer, so Watch and the next episode do not ask the site for it again.
+  const PAGE_AGE = 10 * 60 * 1000;
+  let opened = null;
+  async function titlePage(url, reuse) {
+    const context = sessionContext();
+    const age = opened ? Date.now() - opened.at : -1;
+    if (reuse && opened && opened.details.url === url && isCurrentSession(opened.context) && age >= 0 && age < PAGE_AGE) return { ...opened, reused: true };
+    const html = await request(new URL(url).pathname);
+    checkSession(context);
+    const details = p.parseDetails(html, url, transport.mirror);
+    opened = { context, at: Date.now(), details, favs: p.document(html).querySelector('#ctrl_favs')?.getAttribute('value') || '' };
+    return { ...opened, html };
   }
   async function json(path, form, referer = transport.mirror + '/') {
     const body = await request(path, { method: 'POST', form, headers: { 'X-Requested-With': 'XMLHttpRequest', Referer: referer } });
@@ -354,7 +353,7 @@ function createProvider({ transport, progressFile, progress, lookup = dnsLookup 
         const q = searchText(params.query);
         const { items } = p.parseSuggestions(await request('/engine/ajax/search.php', { method: 'POST', form: { q }, headers: { 'X-Requested-With': 'XMLHttpRequest', Referer: transport.mirror + '/' } }), transport.mirror);
         // Suggestions do not give the country. Foreign titles come with their original name, so one without it is probably Russian.
-        return { items: shown(items).filter(item => /[a-zа-яёіїєґ]/i.test(item.meta || '')) };
+        return { items: shown(items).filter(item => /[a-zа-яёіїєґ]/i.test(item.originalTitle || item.meta || '')) };
       }
       case 'search': {
         const page = pageNumber(params.page), q = searchText(params.query);
@@ -363,8 +362,8 @@ function createProvider({ transport, progressFile, progress, lookup = dnsLookup 
       }
       case 'details': {
         const url = p.contentUrl(params.url, transport.mirror);
-        const html = await request(new URL(url).pathname);
-        const details = p.parseDetails(html, url, transport.mirror);
+        const { html, details: page } = await titlePage(url);
+        const details = { ...page };
         if (params.translatorId !== undefined) {
           const selection = p.translatorSelection(params.translatorId);
           if (!details.translators.some(item => item.id === params.translatorId)) throw p.fail('INVALID_INPUT', 'This voiceover is not available.');
@@ -382,43 +381,11 @@ function createProvider({ transport, progressFile, progress, lookup = dnsLookup 
         const person = p.parsePerson(await request(new URL(url).pathname), url, transport.mirror);
         return { ...person, careers: person.careers.map(career => ({ ...career, items: shown(career.items) })).filter((career, index) => career.items.length || !person.careers[index].items.length) };
       }
-      case 'partRatings': {
-        const context = sessionContext();
-        if (!Array.isArray(params.parts) || params.parts.length < 1 || params.parts.length > 20) throw p.fail('INVALID_INPUT', 'Choose 1 to 20 franchise parts.');
-        const validated = params.parts.map(part => {
-          if (!part || typeof part !== 'object' || Array.isArray(part)) throw p.fail('INVALID_INPUT', 'Invalid franchise part.');
-          const postId = id(part.id);
-          const url = p.contentUrl(part.url, transport.mirror);
-          if (new URL(url).pathname.match(/\/(\d+)-[^/]+\.html$/)?.[1] !== postId) throw p.fail('INVALID_INPUT', 'The film does not match the link.');
-          return { id: postId, url };
-        });
-        const seen = new Set();
-        const parts = validated.filter(part => {
-          if (seen.has(part.id)) return false;
-          seen.add(part.id);
-          return true;
-        });
-        const ratings = [];
-        for (let index = 0; index < parts.length; index += 3) {
-          ratings.push(...await Promise.all(parts.slice(index, index + 3).map(part => withQuickRatingSlot(async () => {
-            checkSession(context);
-            const html = await request('/engine/ajax/quick_content.php', {
-              method: 'POST',
-              form: { id: part.id, is_touch: '1' },
-              headers: { 'X-Requested-With': 'XMLHttpRequest', Referer: part.url },
-            });
-            checkSession(context);
-            return { id: part.id, ...p.parseQuickRating(html, part.url, transport.mirror) };
-          }))));
-        }
-        return { ratings };
-      }
       case 'trailer': {
         const postId = id(params.id);
         const url = p.contentUrl(params.url, transport.mirror);
-        const pathname = new URL(url).pathname;
-        if (pathname.match(/\/(\d+)-[^/]+\.html$/)?.[1] !== postId) throw p.fail('INVALID_INPUT', 'The film does not match the link.');
-        const details = p.parseDetails(await request(pathname), url, transport.mirror);
+        if (new URL(url).pathname.match(/\/(\d+)-[^/]+\.html$/)?.[1] !== postId) throw p.fail('INVALID_INPUT', 'The film does not match the link.');
+        const { details } = await titlePage(url, true);
         if (details.id !== postId || !details.trailerAvailable) throw p.fail('INVALID_INPUT', 'The trailer is unavailable.');
         const data = await json('/engine/ajax/gettrailervideo.php', { id: postId }, url);
         return p.parseTrailer(data.code);
@@ -438,20 +405,28 @@ function createProvider({ transport, progressFile, progress, lookup = dnsLookup 
         const postId = id(params.id); const translatorId = params.translatorId;
         const selection = p.translatorSelection(translatorId);
         const url = p.contentUrl(params.url, transport.mirror);
-        const html = await request(new URL(url).pathname);
-        const details = p.parseDetails(html, url, transport.mirror);
-        if (details.id !== postId || !details.translators.some(item => item.id === translatorId)) throw p.fail('INVALID_INPUT', 'The film or voiceover does not match the page.');
-        let form;
-        if (details.type === 'series') {
-          if (!Number.isInteger(params.season) || params.season < 1 || !Number.isInteger(params.episode) || params.episode < 0 || params.season > 10000 || params.episode > 10000) throw p.fail('INVALID_INPUT', 'Choose a season and an episode.');
-          form = { action: 'get_stream', id: postId, translator_id: selection.providerId, season: String(params.season), episode: String(params.episode) };
-        } else form = { action: 'get_movie', id: postId, translator_id: selection.providerId, ...selection.flags };
-        form.favs = p.document(html).querySelector('#ctrl_favs')?.getAttribute('value') || '';
-        const data = await json('/ajax/get_cdn_series/', form);
-        const parsed = p.parseStreams(data);
-        checkSession(context);
-        parsed.subtitles.forEach(track => subtitleURLs.add(track.url));
-        return { ...parsed, translatorId, ...(details.type === 'series' ? { season: params.season, episode: params.episode } : {}) };
+        const load = async page => {
+          const { details } = page;
+          if (details.id !== postId || !details.translators.some(item => item.id === translatorId)) throw p.fail('INVALID_INPUT', 'The film or voiceover does not match the page.');
+          let form;
+          if (details.type === 'series') {
+            if (!Number.isInteger(params.season) || params.season < 1 || !Number.isInteger(params.episode) || params.episode < 0 || params.season > 10000 || params.episode > 10000) throw p.fail('INVALID_INPUT', 'Choose a season and an episode.');
+            form = { action: 'get_stream', id: postId, translator_id: selection.providerId, season: String(params.season), episode: String(params.episode) };
+          } else form = { action: 'get_movie', id: postId, translator_id: selection.providerId, ...selection.flags };
+          form.favs = page.favs;
+          const parsed = p.parseStreams(await json('/ajax/get_cdn_series/', form));
+          checkSession(context);
+          parsed.subtitles.forEach(track => subtitleURLs.add(track.url));
+          return { ...parsed, translatorId, ...(details.type === 'series' ? { season: params.season, episode: params.episode } : {}) };
+        };
+        const page = await titlePage(url, true);
+        try { return await load(page); }
+        catch (error) {
+          // The page may have changed since it was opened, so once more with a new copy.
+          if (!page.reused || !['SERVER_REJECTED', 'INVALID_INPUT'].includes(error.code)) throw error;
+          checkSession(context);
+          return load(await titlePage(url));
+        }
       }
       case 'thumbnails': {
         if (typeof params.url !== 'string' || !p.THUMBNAILS.test(params.url)) throw p.fail('INVALID_INPUT', 'Invalid parameters.');

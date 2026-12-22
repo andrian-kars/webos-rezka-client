@@ -173,12 +173,6 @@ const detailsByUrl = new Map<string, object>([
 ])
 
 const fulfill = (route: Route, result: unknown) => route.fulfill({ json: { returnValue: true, result } })
-const partRatingCalls: string[][] = []
-const partRatingValues: Record<string, { score: string; votes?: string }> = {
-  '69851': { score: '6.56', votes: '6 050' }, '70003': { score: '8.11', votes: '310' },
-  '70004': { score: '7.44', votes: '205' }, '70005': { score: '9.01', votes: '99' }, '76523': { score: '8.43', votes: '4 710' },
-}
-
 async function installV2Api(page: Page) {
   await page.route('**/api/rpc', async route => {
     const { method, params = {} } = route.request().postDataJSON()
@@ -186,11 +180,6 @@ async function installV2Api(page: Page) {
     if (method === 'details' && detailsByUrl.has(params.url)) return fulfill(route, detailsByUrl.get(params.url))
     if (method === 'person' && [russellCrowe.url, russellDirector.url].includes(params.url)) return fulfill(route, russellCrowe)
     if (method === 'person' && params.url === svenOle.url) return fulfill(route, svenOle)
-    if (method === 'partRatings') {
-      const ids = params.parts.map((item: { id: string }) => item.id)
-      partRatingCalls.push(ids)
-      return fulfill(route, { ratings: ids.flatMap((id: string) => partRatingValues[id] ? [{ id, ...partRatingValues[id] }] : []) })
-    }
     if (method === 'trailer') {
       if (params.id === gladiator.id && params.url === gladiatorUrl) return fulfill(route, { url: trailerUrl })
       return route.fulfill({ json: { returnValue: false, errorCode: 'INVALID_INPUT', errorText: 'Unexpected trailer request' } })
@@ -219,7 +208,6 @@ async function horizontalScroll(card: Locator, moveToEnd = false) {
 }
 
 test.beforeEach(async ({ page, request }) => {
-  partRatingCalls.length = 0
   await request.post(`${backend}/api/test/reset`)
   await installV2Api(page)
 })
@@ -252,10 +240,8 @@ test('movie detail renders supplemental metadata and restores a selected franchi
   await expect(allParts.locator('.poster-row')).toHaveCount(0)
   await expect(allParts.getByText('2000', { exact: true })).toBeVisible()
   await expect(allParts.getByText('2024', { exact: true })).toBeVisible()
-  await expect(allParts.getByText('HDRezka 9.46', { exact: true })).toBeVisible()
-  await expect(allParts.getByText('HDRezka 6.56', { exact: true })).toBeVisible()
-  await expect(allParts.getByText('HDRezka 8.11', { exact: true })).toBeVisible()
-  await expect.poll(() => partRatingCalls).toEqual([['69851', '70003']])
+  await expect(allParts.getByText('Kinopoisk 8.5', { exact: true })).toBeVisible()
+  await expect(allParts.getByText('Kinopoisk 6.7', { exact: true })).toBeVisible()
   await expect.poll(() => third.locator('.franchise-title').evaluate(element => ({ whiteSpace: getComputedStyle(element).whiteSpace, fits: element.scrollWidth <= element.clientWidth }))).toEqual({ whiteSpace: 'normal', fits: true })
   await sequel.focus()
   await page.keyboard.press('ArrowDown')
@@ -263,9 +249,6 @@ test('movie detail renders supplemental metadata and restores a selected franchi
   const expand = allParts.getByRole('button', { name: 'Expand', exact: true })
   await expand.click()
   await expect(partRows).toHaveCount(5)
-  await expect(allParts.getByText('HDRezka 7.44', { exact: true })).toBeVisible()
-  await expect(allParts.getByText('HDRezka 9.01', { exact: true })).toBeVisible()
-  await expect.poll(() => partRatingCalls).toEqual([['69851', '70003'], ['70004', '70005']])
   await allParts.getByRole('button', { name: 'Collapse', exact: true }).click()
   await expect(partRows).toHaveCount(3)
   await expect(page.getByRole('region', { name: /Release schedule/i })).toHaveCount(0)
@@ -280,14 +263,14 @@ test('movie detail renders supplemental metadata and restores a selected franchi
   await expect(sequel).toBeFocused()
 })
 
-test('franchise list is vertical, collapsed and loads HDRezka ratings lazily', async ({ page }) => {
+test('franchise list is vertical, collapsed, and shows the ratings the page has', async ({ page }) => {
   await openNew(page, gladiator.id, gladiator.title)
   const section = page.getByRole('region', { name: 'Гладиатор — все части', exact: true })
 
   await expect(section.locator('.franchise-row')).toHaveCount(3)
   await expect(section.locator('.poster-row')).toHaveCount(0)
   await expect(section.getByRole('button', { name: 'Expand', exact: true })).toBeVisible()
-  await expect(section.getByText('HDRezka 6.56', { exact: true })).toBeVisible()
+  await expect(section.getByText('Kinopoisk 6.7', { exact: true })).toBeVisible()
 })
 
 test('expanding a franchise focuses and reveals its first new row', async ({ page }) => {
@@ -346,78 +329,6 @@ test('ArrowUp from the first Cast card returns to the last franchise row when th
 
   await expect(section.locator('.franchise-toggle')).toHaveCount(0)
   await expect(lastPart).toBeFocused()
-})
-
-test('failed franchise ratings settle as unavailable', async ({ page }) => {
-  await page.route('**/api/rpc', async route => {
-    if (route.request().postDataJSON().method === 'partRatings') {
-      return route.fulfill({ json: { returnValue: false, errorCode: 'NETWORK_ERROR', errorText: 'Ratings unavailable' } })
-    }
-    await route.fallback()
-  })
-  await openNew(page, gladiator.id, gladiator.title)
-
-  const sequel = page.getByRole('region', { name: 'Гладиатор — все части', exact: true }).getByRole('button', { name: /Гладиатор II/ })
-  await expect(sequel.locator('.franchise-rating-main')).toHaveText('HDRezka —')
-})
-
-test('aborted franchise ratings retry after replacement details load', async ({ page }) => {
-  let release!: () => void
-  let markStarted!: () => void
-  const gate = new Promise<void>(resolve => { release = resolve })
-  const started = new Promise<void>(resolve => { markStarted = resolve })
-  let ratingRequest = 0
-  await page.route('**/api/rpc', async route => {
-    const { method, params = {} } = route.request().postDataJSON()
-    if (method !== 'partRatings') return route.fallback()
-    ratingRequest++
-    if (ratingRequest === 1) {
-      markStarted()
-      await gate
-      await route.abort().catch(() => {})
-      return
-    }
-    return fulfill(route, { ratings: params.parts.map((item: { id: string }) => ({ id: item.id, ...partRatingValues[item.id] })) })
-  })
-  await openNew(page, pitt.id, pitt.title)
-  await started
-
-  const voice = page.getByRole('combobox', { name: 'Voiceover', exact: true })
-  await chooseTvOption(page, voice, '2')
-  release()
-  await expect(voice).toHaveAttribute('data-value', '2')
-  const sequel = page.getByRole('region', { name: 'Больница Питт — все части', exact: true }).getByRole('button', { name: /Гладиатор II/ })
-  await expect(sequel.locator('.franchise-rating-main')).toHaveText('HDRezka 6.56')
-})
-
-test('a failed franchise rating chunk does not stop later chunks', async ({ page }) => {
-  const chunkedParts = [
-    parts[0],
-    ...Array.from({ length: 24 }, (_, index) => {
-      const order = index + 2
-      return { id: String(71000 + order), url: `https://hdrezka-home.tv/films/action/${71000 + order}-part-${order}.html`, title: `Гладиатор ${order}`, type: 'movie' as const, meta: `${2000 + order} · Фильм`, order, year: String(2000 + order) }
-    }),
-  ]
-  let ratingRequest = 0
-  await page.route('**/api/rpc', async route => {
-    const { method, params = {} } = route.request().postDataJSON()
-    if (method === 'details' && params.url === gladiatorUrl) return fulfill(route, { ...gladiatorDetails, parts: chunkedParts })
-    if (method === 'partRatings') {
-      ratingRequest++
-      if (ratingRequest === 1) return fulfill(route, { ratings: [] })
-      if (ratingRequest === 2) return route.fulfill({ json: { returnValue: false, errorCode: 'NETWORK_ERROR', errorText: 'Ratings unavailable' } })
-      return fulfill(route, { ratings: params.parts.map((item: { id: string }) => ({ id: item.id, score: '7.77' })) })
-    }
-    await route.fallback()
-  })
-  await openNew(page, gladiator.id, gladiator.title)
-
-  const section = page.getByRole('region', { name: 'Гладиатор — все части', exact: true })
-  await section.getByRole('button', { name: 'Expand', exact: true }).click()
-  const failedPart = section.getByRole('button', { name: /Гладиатор 4,/ })
-  const laterPart = section.getByRole('button', { name: /Гладиатор 25,/ })
-  await expect(laterPart.locator('.franchise-rating-main')).toHaveText('HDRezka 7.77')
-  await expect(failedPart.locator('.franchise-rating-main')).toHaveText('HDRezka —')
 })
 
 test('series schedule defaults to its first season and keeps episode rows informational', async ({ page }) => {

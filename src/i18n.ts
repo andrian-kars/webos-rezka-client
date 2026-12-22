@@ -29,10 +29,6 @@ export function t(text: string, params: Record<string, string | number> = {}): s
   return template.replace(/\{(\w+)\}/g, (match, name: string) => name in params ? String(params[name]) : match);
 }
 
-// Fixed values that the service takes from the site in Russian.
-const siteTerms = new Map([['Кинопоиск', 'Kinopoisk']]);
-export const siteText = (text: string) => t(siteTerms.get(text) || text);
-
 export function serviceText(text: string) {
   const http = text.match(/^The server returned HTTP (\d+)\.$/);
   const page = text.match(/^The site answered the sign-in with an unexpected page: ([\s\S]*)$/);

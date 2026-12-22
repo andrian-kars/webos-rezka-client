@@ -8,6 +8,7 @@ import AppIcon from './AppIcon.vue';
 import { nearEnd, nextEpisode, previousEpisode, thumbnailAt, seekPosition, selectVariant, qualityPreference, qualityOrder, findVariant, videoRectangle, createSeekState } from '../player.mjs';
 import { focusFirst } from '../navigation';
 import { t } from '../i18n';
+import { posterFailed, sitePoster, siteText, siteTitle } from '../translate';
 import { preferenceOptions } from '../preferences';
 import type { Details, Episode, Methods, PlaybackSource, Preferences, Progress, SaveProgress, StreamVariant, Subtitle, Thumbnail } from '../types';
 const props = defineProps<{ details: Details; preparedSource?: PlaybackSource; startAt?: number; translatorId: string; episode?: Episode; preferences: Preferences; syncStatus: string; syncError: string; episodeSyncError: string; episodeRetryBlocked: boolean; pendingPositions: SaveProgress[]; progressSupported: boolean; watchedSupported: boolean; watchedBusy: boolean; watchedError: string; watchedNote: string }>();
@@ -47,7 +48,7 @@ const source = ref<PlaybackSource>();
 const variant = ref<StreamVariant | null>(null);
 const qualityOptions = computed(() => [...new Set([...supportedVariants(source.value?.variants || [])].sort(qualityOrder).map(qualityPreference))]);
 const qualitySelection = computed(() => variant.value ? qualityPreference(variant.value) : qualityOptions.value[0] || '');
-const subtitleOptions = computed(() => [{ value: '', label: t('Off') }, ...(source.value?.subtitles || []).map(item => ({ value: item.id, label: item.label }))]);
+const subtitleOptions = computed(() => [{ value: '', label: t('Off') }, ...(source.value?.subtitles || []).map(item => ({ value: item.id, label: siteText(item.label) }))]);
 const selectedSubtitle = computed(() => source.value?.subtitles.find(item => item.id === props.preferences.subtitleId));
 const subtitleSelection = computed(() => selectedSubtitle.value?.id || '');
 // Not saved: every film starts at normal speed.
@@ -634,10 +635,10 @@ onBeforeUnmount(() => {
       <section class="dialog" role="dialog" aria-modal="true" aria-labelledby="progress-heading"><h2 id="progress-heading">{{ t('Watch position unavailable') }}</h2><p role="alert">{{ progressError }}</p><div class="actions"><button class="primary" @click="selectPlayback()">{{ t('Retry') }}</button><button @click="loadStreams(0)">{{ t('Start over') }}</button><button @click="close">{{ t('Close player') }}</button></div></section>
     </div>
     <div v-if="!progressError" class="player-overlay" :class="{ 'controls-hidden': !showControls || settingsOpen }" :inert="!showControls || undefined">
-      <header class="player-heading"><div><h2>{{ currentDetails.title }}</h2><p v-if="currentDetails.type === 'series'" class="player-episode">{{ t('Season {season} · Episode {episode}', { season: episode?.season ?? '', episode: episode?.episode ?? '' }) }}</p></div><div v-if="preferences.clock || endsAt" class="player-time"><ClockText v-if="preferences.clock" class="player-clock" /><small v-if="endsAt" class="player-ends">{{ t('Ends at {time}', { time: endsAt }) }}</small></div></header>
+      <header class="player-heading"><div><h2>{{ siteTitle(currentDetails) }}</h2><p v-if="currentDetails.type === 'series'" class="player-episode">{{ t('Season {season} · Episode {episode}', { season: episode?.season ?? '', episode: episode?.episode ?? '' }) }}</p></div><div v-if="preferences.clock || endsAt" class="player-time"><ClockText v-if="preferences.clock" class="player-clock" /><small v-if="endsAt" class="player-ends">{{ t('Ends at {time}', { time: endsAt }) }}</small></div></header>
       <div v-if="error" class="player-error" role="alert"><h3>{{ errorKind }}</h3><p>{{ error }}</p><button ref="errorRetry" @click="loadStreams(position, selectionVersion, true)">{{ t('Load again') }}</button></div>
       <div v-if="countdown !== null" class="next-countdown" :data-seconds="countdown" role="status" :aria-label="t('Next episode in {n} seconds', { n: countdown })">
-        <img v-if="currentDetails.poster" :src="currentDetails.poster" alt="" />
+        <img v-if="currentDetails.poster" :src="sitePoster(currentDetails)" alt="" @error="posterFailed(($event.target as HTMLImageElement).src)" />
         <div class="next-countdown-copy"><button class="next-start player-icon-button" :aria-label="t('Watch now')" :data-player-tooltip="t('Watch now')" @click="next && selectPlayback(translator, next, true)"><AppIcon name="next" /></button><button data-cancel-next class="next-cancel player-icon-button" :aria-label="t('Cancel')" :data-player-tooltip="t('Cancel')" @click="cancelCountdown"><AppIcon name="close" /></button></div>
         <div class="countdown-clock"><svg data-countdown-ring viewBox="0 0 72 72" aria-hidden="true"><circle cx="36" cy="36" r="31" class="countdown-track" /><circle cx="36" cy="36" r="31" class="countdown-progress" pathLength="100" stroke-dasharray="100" :stroke-dashoffset="100 - countdown * 10" /></svg><strong>{{ countdown }}</strong></div>
       </div>
@@ -653,7 +654,7 @@ onBeforeUnmount(() => {
           </div>
           <div class="actions playback-actions">
             <TvSelect ref="qualityControl" class="player-control-select player-quality" :label="t('Quality')" :model-value="qualitySelection" :disabled="loading || !source" :data-player-tooltip="t('Quality')" :options="qualityOptions.map(quality => ({ value: quality, label: quality }))" @change="changeQuality(String($event))"><template #trigger><AppIcon name="quality" /></template></TvSelect>
-            <TvSelect ref="subtitleControl" class="player-control-select player-subtitles" :label="t('Subtitles')" :model-value="subtitleSelection" :disabled="loading || !source || !source.subtitles.length" :data-player-tooltip="subtitleError || (!source?.subtitles.length ? t('Subtitles unavailable') : selectedSubtitle ? t('Subtitles: {label}', { label: selectedSubtitle.label }) : t('Subtitles off'))" :options="subtitleOptions" @change="changeSubtitles(String($event))"><template #trigger><AppIcon name="subtitles" /></template></TvSelect>
+            <TvSelect ref="subtitleControl" class="player-control-select player-subtitles" :label="t('Subtitles')" :model-value="subtitleSelection" :disabled="loading || !source || !source.subtitles.length" :data-player-tooltip="subtitleError || (!source?.subtitles.length ? t('Subtitles unavailable') : selectedSubtitle ? t('Subtitles: {label}', { label: siteText(selectedSubtitle.label) }) : t('Subtitles off'))" :options="subtitleOptions" @change="changeSubtitles(String($event))"><template #trigger><AppIcon name="subtitles" /></template></TvSelect>
             <button class="player-icon-button" :aria-label="t('Screen format')" :aria-disabled="!formatAvailable" :aria-pressed="fit === 'cover'" :data-player-tooltip="t(formatAvailable ? (fit === 'contain' ? 'Original format' : 'Fill the screen') : 'Format unavailable')" @click="formatAvailable && (fit = fit === 'contain' ? 'cover' : 'contain'); reveal()"><AppIcon name="aspect" /></button>
             <TvSettings ref="settingsControl" class="player-control-select" :data-player-tooltip="t('Player settings')" :label="t('Player settings')" :rows="settingsRows" @change="changeSetting" @toggle="settingsOpen = $event; reveal()" />
             <button v-if="syncStatus === 'failed'" class="player-icon-button" :aria-label="t('Save progress again')" :data-player-tooltip="t('Save progress again')" @click="$emit('retrySave')"><AppIcon name="refresh" /></button>

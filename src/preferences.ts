@@ -39,6 +39,8 @@ export function readPreferences(): Preferences {
     // Older TVs have slower graphics, so there it is off until turned on.
     backdrop: typeof saved.backdrop === 'boolean' ? saved.backdrop : import.meta.env.MODE !== 'older',
     checkUpdates: saved.checkUpdates !== false,
+    // The demo data stays as it is, so that tests do not depend on other sites.
+    translate: typeof saved.translate === 'boolean' ? saved.translate : import.meta.env.VITE_FIXTURE !== '1',
   };
 }
 

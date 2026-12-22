@@ -4,7 +4,7 @@ import test from 'node:test'
 
 const read = file => readFileSync(new URL('../' + file, import.meta.url), 'utf8')
 const uk = JSON.parse(read('src/uk.json'))
-const ui = ['src/App.vue', 'src/api.ts', ...readdirSync(new URL('../src/components', import.meta.url)).map(name => 'src/components/' + name)]
+const ui = ['src/App.vue', 'src/api.ts', 'src/translate.ts', 'src/preferences.ts', ...readdirSync(new URL('../src/components', import.meta.url)).map(name => 'src/components/' + name)]
 const unescape = text => text.replace(/\\(['"])/g, '$1')
 // Every string literal up to the matching quote, e.g. both branches of t(a ? 'x' : 'y').
 const literals = source => [...source.matchAll(/'((?:[^'\\\n]|\\.)*)'|"((?:[^"\\\n]|\\.)*)"/g)].map(match => unescape(match[1] ?? match[2]))
@@ -41,6 +41,16 @@ test('every genre has a name and a Ukrainian translation', () => {
   for (const [category, slugs] of Object.entries(categories)) {
     assert.equal(new Set(slugs).size, slugs.length, category)
     for (const slug of slugs) assert.ok(uk[names[slug]], `${category}/${slug}`)
+  }
+})
+
+test('the words the app translates itself have both languages, and none stays in Russian', () => {
+  const { words, countries } = JSON.parse(read('src/site-terms.json'))
+  for (const [russian, english] of Object.entries(words)) assert.ok(uk[english], russian)
+  for (const [russian, names] of Object.entries(countries)) {
+    assert.equal(names.length, 2, russian)
+    assert.doesNotMatch(names[0], /[а-яёіїєґ]/i, russian)
+    assert.doesNotMatch(names[1], /[ыэёъ]/i, russian)
   }
 })
 

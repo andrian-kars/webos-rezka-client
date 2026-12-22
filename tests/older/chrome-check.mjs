@@ -29,7 +29,7 @@ const server = createServer(async (req, res) => {
 await new Promise(done => server.listen(0, '127.0.0.1', done))
 const origin = `http://127.0.0.1:${server.address().port}`
 const profile = mkdtempSync(path.join(tmpdir(), 'older-chrome-'))
-const browser = spawn(chrome, ['--headless', '--no-sandbox', '--disable-gpu', '--disable-audio-output', '--remote-debugging-port=0', `--user-data-dir=${profile}`, '--window-size=1920,1080', '--hide-scrollbars', '--lang=en-US', 'about:blank'])
+const browser = spawn(chrome, ['--headless', '--no-sandbox', '--disable-gpu', '--host-resolver-rules=MAP translate.googleapis.com ~NOTFOUND, MAP query.wikidata.org ~NOTFOUND, MAP images.metahub.space ~NOTFOUND', '--disable-audio-output', '--remote-debugging-port=0', `--user-data-dir=${profile}`, '--window-size=1920,1080', '--hide-scrollbars', '--lang=en-US', 'about:blank'])
 let failed
 try {
   let log = ''
@@ -82,7 +82,7 @@ try {
   await send('Emulation.setFocusEmulationEnabled', { enabled: true }).catch(() => {})
   await send('Page.navigate', { url: origin + '/' })
   await until("document.querySelector('.poster-card')", 'Home')
-  await run("localStorage.setItem('rezka.language', 'en')"); await send('Page.reload')
+  await run("localStorage.setItem('rezka.language', 'en'); localStorage.setItem('rezka.preferences', JSON.stringify({ translate: false }))"); await send('Page.reload')
   await sleep(500); await until("document.querySelector('.poster-card')", 'Home'); await sleep(500)
 
   near(await run('parseFloat(getComputedStyle(document.documentElement).fontSize)'), 24, .1, 'Font size')

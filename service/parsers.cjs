@@ -136,9 +136,10 @@ function parseSuggestions(html, mirror) {
     if (!title || seen.has(id)) return [];
     seen.add(id);
     const rating = clean(link.querySelector('.rating'));
-    // The rest is the original title and year in brackets.
-    const meta = clean(link).replace(title, '').replace(rating, '').trim().replace(/^\((.*)\)$/, '$1').trim();
-    return [{ id, url, title, type: url.includes('/series/') ? 'series' : 'movie', ...(meta ? { meta } : {}), ...(rating ? { rating } : {}) }];
+    // The rest is the original title, for some also the kind of title, and the years, in brackets: "Breaking Bad, сериал, 2008-2013".
+    const rest = clean(link).replace(title, '').replace(rating, '').trim().replace(/^\((.*)\)$/, '$1').trim();
+    const [, originalTitle, meta] = rest.match(/^(.+?)(?:,\s*[а-яё -]+)?,\s*((?:19|20)\d{2}(?:\s*[-–—].*)?)$/i) || [undefined, undefined, rest];
+    return [{ id, url, title, type: url.includes('/series/') ? 'series' : 'movie', ...(originalTitle ? { originalTitle } : {}), ...(meta ? { meta } : {}), ...(rating ? { rating } : {}) }];
   });
   return { items: items.slice(0, 8) };
 }
@@ -252,25 +253,6 @@ function parseRating(node, scoreSelector, source) {
   const votes = (rest.match(/\((\d[\d ]*)\)/) || rest.match(/^(\d[\d ]*)(?=\s*(?:оценок|голосов|votes?|$))/i))?.[1]?.trim();
   return { source, score, ...(votes ? { votes } : {}) };
 }
-function parseQuickRating(html, expectedUrl, mirror) {
-  const root = document(html);
-  const bubbles = root.querySelectorAll('.b-content__bubble');
-  if (bubbles.length > 1) throw fail('UNSUPPORTED_PROTOCOL', 'The server returned an ambiguous film rating.');
-  const scope = bubbles[0] || root;
-  const links = scope.querySelectorAll('.b-content__bubble_title a');
-  const ratings = scope.querySelectorAll('.b-content__bubble_rating');
-  if (links.length !== 1 || ratings.length !== 1 || ratings[0].querySelectorAll('b').length !== 1) throw fail('UNSUPPORTED_PROTOCOL', 'The server returned an incomplete film rating.');
-  let linkedUrl;
-  try { linkedUrl = contentUrl(attr(links[0], 'href'), mirror, true); }
-  catch { throw fail('UNSUPPORTED_PROTOCOL', 'The server returned another film\'s rating.'); }
-  if (linkedUrl !== contentUrl(expectedUrl, mirror)) throw fail('UNSUPPORTED_PROTOCOL', 'The server returned another film\'s rating.');
-  const rating = ratings[0];
-  const score = clean(rating?.querySelector('b'));
-  const value = Number(score.replace(',', '.'));
-  if (!/^\d+(?:[.,]\d+)?$/.test(score) || !Number.isFinite(value) || value < 0 || value > 10) throw fail('UNSUPPORTED_PROTOCOL', 'The server provided an invalid film rating.');
-  const votes = clean(rating).replace(score, '').match(/\((\d[\d ]*)\)/)?.[1]?.trim();
-  return { score, ...(votes ? { votes } : {}) };
-}
 function optionalSiteUrl(value, mirror) {
   if (typeof value !== 'string' || !value.trim()) return;
   try {
@@ -345,6 +327,12 @@ function parseRankings(field, mirror) {
     return [{ name, ...(place === undefined ? {} : { place }), ...(url ? { url } : {}) }];
   });
 }
+// The link to IMDb goes through the site's own redirect, with the address in Base64.
+function imdbId(root) {
+  const code = (attr(root.querySelector('.b-post__info_rates.imdb a'), 'href') || '').match(/\/help\/([\w+/=-]{8,400}?)\/?$/)?.[1];
+  if (!code) return;
+  try { return decodeURIComponent(Buffer.from(code, 'base64').toString('utf8')).match(/^https?:\/\/(?:www\.)?imdb\.com\/title\/(tt\d{5,12})(?:\/|$)/)?.[1]; } catch { return; }
+}
 function parseDetails(html, url, mirror) {
   const root = siteDocument(html);
   const id = attr(root.querySelector('#post_id'), 'value') || attr(root.querySelector('#user-favorites-holder, .b-userset__fav_holder_data'), 'data-post_id');
@@ -378,6 +366,7 @@ function parseDetails(html, url, mirror) {
   const parts = parseParts(root, { id, url: canonicalUrl, title, type, mirror });
   const rankings = parseRankings(fields['Входит в списки'], mirror);
   const comments = Number(clean(root.querySelector('#comments-list-button em'))) || undefined;
+  const imdb = imdbId(root);
   const trailerAvailable = root.querySelectorAll('.b-sidelinks__link.show-trailer').some(node => attr(node, 'data-id') === id) || undefined;
   return {
     id, url: canonicalUrl, title, type, poster: mediaUrl(attr(poster, 'src'), mirror),
@@ -395,6 +384,7 @@ function parseDetails(html, url, mirror) {
     ...(rankings.length ? { rankings } : {}),
     ...(trailerAvailable ? { trailerAvailable } : {}),
     ...(comments ? { comments } : {}),
+    ...(imdb ? { imdb } : {}),
   };
 }
 function parsePerson(html, url, mirror) {
@@ -581,7 +571,7 @@ function parseContinue(html, mirror) {
     return { id, url, title: clean(link), poster: mediaUrl(attr(link, 'data-cover_url'), mirror), meta: meta || undefined, type, ...(status ? { status } : {}), progress: { id, url, position: null, completed: node.classList.contains('watched-row'), ...(selection ? { translatorId: selection[1], season: Number(selection[2]), episode: Number(selection[3]) } : episode ? { season: Number(episode[1]), episode: Number(episode[2]) } : {}), ...(numeric(saveId) ? { saveId } : {}) } };
   });
 }
-module.exports = { fail, document, pageSummary, siteDocument, isSignInPage, contentUrl, personUrl, parseAccount, parseAccountName, isRussian, parsePage, parseCollections, parseSuggestions, parseNewEpisodes, parseDetails, parsePerson, parseQuickRating, parseTrailer, parseEpisodes, parseWatched, applyWatched, translatorSelection, parseStreams, THUMBNAILS, parseThumbnails, subtitleText, parseBookmarkLists, parseComments, parseContinue };
+module.exports = { fail, document, pageSummary, siteDocument, isSignInPage, contentUrl, personUrl, parseAccount, parseAccountName, isRussian, parsePage, parseCollections, parseSuggestions, parseNewEpisodes, parseDetails, parsePerson, parseTrailer, parseEpisodes, parseWatched, applyWatched, translatorSelection, parseStreams, THUMBNAILS, parseThumbnails, subtitleText, parseBookmarkLists, parseComments, parseContinue };
 
 /*
 MIT License — ndenissov/HDRezka
