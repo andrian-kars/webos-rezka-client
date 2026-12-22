@@ -16,7 +16,8 @@ export interface Details extends Content { description: string; translators: Tra
 export interface Comment { id: string; author: string; date?: string; likes?: number; level: number; text: { text: string; spoiler?: true }[] }
 export interface StreamVariant { id: string; label: string; url: string; height?: number; mime?: string; hdr?: string; audio?: string }
 export interface Subtitle { id: string; label: string; language?: string; url: string; format?: string }
-export interface PlaybackSource { variants: StreamVariant[]; subtitles: Subtitle[]; translatorId: string; season?: number; episode?: number }
+export interface Thumbnail { start: number; url: string; x: number; y: number; width: number; height: number }
+export interface PlaybackSource { variants: StreamVariant[]; subtitles: Subtitle[]; thumbnails?: string; translatorId: string; season?: number; episode?: number }
 export interface EpisodeUpdate extends Content { date: string; season: number; episode: number; lastEpisode?: number; voices: string[]; mine?: boolean }
 export interface BookmarkList { id: string; name: string; count?: number }
 export interface Progress { id: string; url?: string; translatorId?: string; providerTranslatorId?: string; season?: number; episode?: number; position: number | null; duration?: number; completed: boolean; updatedAt?: string; saveId?: string; positionSource?: 'local' | 'unavailable' }
@@ -42,6 +43,7 @@ export interface Methods {
   trailer: { params: { id: string; url: string }; result: { url: string } }
   comments: { params: { id: string; url: string; page?: number }; result: Page<Comment> }
   streams: { params: { id: string; url: string; translatorId: string; season?: number; episode?: number }; result: PlaybackSource }
+  thumbnails: { params: { url: string }; result: { items: Thumbnail[] } }
   subtitle: { params: { url: string }; result: { text: string } }
   newEpisodes: { params: Record<string, never>; result: { items: EpisodeUpdate[]; partial?: boolean } }
   createBookmarkList: { params: { name: string }; result: { id: string; lists: BookmarkList[] } }

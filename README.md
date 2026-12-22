@@ -27,7 +27,9 @@
 - Comments on film and series pages, closed until you open them, with spoilers hidden.
 - Voiceover, season and episode selection before playback starts.
 - Quality up to 4K where the site and your account provide it. The site's files are SDR.
-- The time the film or episode ends, shown in the player.
+- Playback that goes on from where you stopped, also after the TV closed the app behind another one.
+- A picture of any moment as you move along the timeline, where the site has them.
+- A button for the next episode during the credits, and the time the film or episode ends.
 - Subtitles with adjustable size and position, playback speed, screen formats, accelerating seek and automatic next episode.
 - A TV layout: a menu of icons that opens when you reach it, a soft backdrop from the poster in focus, a poster in focus that comes forward, long titles that scroll, and Home rows that always stop at the same place.
 - Control with arrows, OK and Back, or the Magic Remote pointer.
@@ -113,6 +115,7 @@ The tag's build makes a release with the IPK and the files for Homebrew Channel.
 - The app never asks the site for a title's rating on its own, as that would take a request for each poster. Posters show a rating only where the list already has one; a title's page shows all of them.
 - A title's country comes from its card. Search suggestions and New episodes have no cards, so a Russian title can slip into them.
 - The site has no public API, so changes to its pages or bot protection can break the app until it is updated.
+- The site does not mark the credits, so the app takes them to be the last 5% of a film or episode, at most three minutes.
 - Watch positions in seconds stay on one TV. Other devices only see what HDRezka itself stores: the current title and episode.
 - The app is installed through Developer Mode and is not in the LG Content Store.
 

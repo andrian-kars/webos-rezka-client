@@ -1,5 +1,6 @@
 import { test, expect, type Page } from '@playwright/test'
 import { chooseTvOption } from './tv-select'
+import { closePlayer } from './close-player'
 
 const backend = 'http://127.0.0.1:5174'
 async function detail(page: Page) {
@@ -182,12 +183,12 @@ test('starting another episode replaces the one series resume point', async ({ p
   await page.locator('[data-nav-id="detail-play"]').click()
   await expect.poll(() => page.locator('video').evaluate(v => (v as HTMLVideoElement).readyState)).toBeGreaterThanOrEqual(2)
   await page.locator('video').evaluate(video => { (video as HTMLVideoElement).currentTime = 35; (video as HTMLVideoElement).pause() })
-  await page.locator('.player-stage').focus(); await page.keyboard.press('Escape'); await page.keyboard.press('Escape')
+  await page.locator('.player-stage').focus(); await closePlayer(page)
   await expect.poll(async () => Object.values((await (await request.get(backend + '/api/test/state')).json()).localProgress).map((item: any) => item.episode)).toEqual([2])
   await page.locator('[data-nav-id="episode-1-1"]').click()
   await page.locator('[data-nav-id="detail-play"]').click()
   await expect.poll(() => page.locator('video').evaluate(v => (v as HTMLVideoElement).readyState)).toBeGreaterThanOrEqual(2)
-  await expect(page.getByRole('dialog', { name: 'Continue watching?' })).toHaveCount(0)
+  expect(await page.locator('video').evaluate(v => (v as HTMLVideoElement).currentTime)).toBeLessThan(10)
 })
 
 test('opening and closing another dialog cancels an in-flight Watch intent', async ({ page }) => {
@@ -221,7 +222,7 @@ test('an explicit episode zero remains selectable and reaches the player', async
   await page.locator('[data-nav-id="detail-play"]').click()
   await expect.poll(() => page.locator('video').evaluate(v => (v as HTMLVideoElement).readyState)).toBeGreaterThanOrEqual(2)
   await expect(page.locator('.player-heading')).toContainText('Episode 0')
-  await expect(page.getByRole('dialog', { name: 'Continue watching?' })).toHaveCount(0)
+  expect(await page.locator('video').evaluate(v => (v as HTMLVideoElement).currentTime)).toBeLessThan(10)
 })
 
 test('long detail metadata wraps inside the content area without horizontal scrolling', async ({ page }) => {

@@ -28,6 +28,8 @@ function createFixtureProvider() {
     '200': { rankings: [{ name: 'Лучшие тестовые фильмы', place: 2 }], trailerAvailable: true, directors: [director], actors: [actor], franchiseTitle: 'Все части тестового фильма', parts: [{ ...items[1], order: 1, current: true, year: '2026', rating: '7.9' }, { ...items[2], order: 2, year: '2027' }] },
     '400': { rankings: [{ name: 'Ожидаемые сериалы', place: 3 }], trailerAvailable: true, directors: [director], actors: [actor], schedule: [{ season: 2, episode: 1, title: 'Новый сезон', originalTitle: 'A New Season', airDate: 'январь 2027', relative: 'через 2 месяца', state: 'upcoming' }] },
   };
+  // A sheet of 25 numbered frames, one for each 5 seconds of the test video.
+  const sheet = 'data:image/svg+xml,' + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="800" height="450" font-family="sans-serif" font-size="36" fill="#fff" text-anchor="middle">' + Array.from({ length: 25 }, (_, index) => `<rect x="${index % 5 * 160}" y="${Math.floor(index / 5) * 90}" width="160" height="90" fill="hsl(${index * 14},55%,38%)"/><text x="${index % 5 * 160 + 80}" y="${Math.floor(index / 5) * 90 + 57}">${index * 5}s</text>`).join('') + '</svg>');
   const state = {};
   const localKey = value => [state.account?.id || 'fixture-user', value.id, value.translatorId || '', value.season || '', value.episode ?? ''].join(':');
   function reset() {
@@ -84,7 +86,8 @@ function createFixtureProvider() {
           : { items: [comment(1, 0, 'Отличный сериал. '.repeat(60)), comment(2, 1, 'Согласен.', 'Это был секретный финал', 'Жду продолжения.'), comment(3, 0, 'Второй сезон ещё лучше.')], page: 1, hasMore: true };
       }
       case 'streams':
-        return { translatorId: params.translatorId, season: params.season, episode: params.episode, variants: [{ id: '360p', label: '360p · тест', height: 360, mime: 'video/mp4', url: '/api/test-video' }, { id: '720p', label: '720p · тест', height: 720, mime: 'video/mp4', url: '/api/test-video?quality=720' }], subtitles: [{ id: 'ru', label: 'Русские', language: 'ru', url: 'https://subtitle.example.test/ru.vtt', format: 'vtt' }, { id: 'en', label: 'English', language: 'en', url: 'https://subtitle.example.test/en.vtt', format: 'vtt' }] };
+        return { translatorId: params.translatorId, season: params.season, episode: params.episode, variants: [{ id: '360p', label: '360p · тест', height: 360, mime: 'video/mp4', url: '/api/test-video' }, { id: '720p', label: '720p · тест', height: 720, mime: 'video/mp4', url: '/api/test-video?quality=720' }], thumbnails: '/ajax/get_cdn_tiles/1/100/?t=1', subtitles: [{ id: 'ru', label: 'Русские', language: 'ru', url: 'https://subtitle.example.test/ru.vtt', format: 'vtt' }, { id: 'en', label: 'English', language: 'en', url: 'https://subtitle.example.test/en.vtt', format: 'vtt' }] };
+      case 'thumbnails': return { items: Array.from({ length: 24 }, (_, index) => ({ start: index * 5, url: sheet, x: index % 5 * 160, y: Math.floor(index / 5) * 90, width: 160, height: 90 })) };
       case 'subtitle': return { text: `WEBVTT\n\n00:00:00.000 --> 00:01:00.000\n${params.url.endsWith('/en.vtt') ? 'English test subtitles' : 'Русские тестовые субтитры'}\n` };
       case 'newEpisodes': {
         const day = offset => { const date = new Date(); date.setDate(date.getDate() - offset); return [date.getFullYear(), date.getMonth() + 1, date.getDate()].map(value => String(value).padStart(2, '0')).join('-'); };

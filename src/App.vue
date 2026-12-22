@@ -1,7 +1,8 @@
 <script setup lang="ts">
 import { computed, nextTick, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue';
 import { api, ApiError } from './api';
-import { createProgressQueue, selectTranslator } from './player.mjs';
+import { createProgressQueue, nearEnd, nextEpisode, selectTranslator } from './player.mjs';
+import { forgetPlaying, savePlaying, takePlaying } from './playing';
 import { focusFirst, installNavigation, platformBack } from './navigation';
 import PosterCard from './components/PosterCard.vue';
 import SkeletonView from './components/SkeletonView.vue';
@@ -19,6 +20,7 @@ import TvSelect from './components/TvSelect.vue';
 import AppIcon from './components/AppIcon.vue';
 import genreData from './genres.json';
 import { language, languages, serviceText, setLanguage, siteText, t } from './i18n';
+import type { Playing } from './playing';
 import type { BookmarkList, CatalogSort, Content, ContinueItem, Details, Episode, EpisodeUpdate, Methods, Page, PersonDetails, PersonSummary, PlaybackSource, Preferences, SaveProgress, Status } from './types';
 
 type Route = { name: 'home' | 'search' | 'catalog' | 'collections' | 'updates' | 'details' | 'person' | 'bookmarks' | 'continue' | 'settings' | 'profile'; title: string; category?: string; collection?: string; genre?: string; sort?: CatalogSort; year?: number; url?: string };
@@ -215,6 +217,10 @@ let trailerToken = 0;
 let trailerOrigin: HTMLElement | null = null;
 let trailerController = new AbortController();
 const playerOpen = ref(false);
+// Set when the TV closed the app during a film: where to go on from.
+const startAt = ref<number>();
+let reopening = takePlaying();
+watch(playerOpen, open => { if (!open) { startAt.value = undefined; forgetPlaying(); } });
 const playerRef = ref<InstanceType<typeof VideoPlayer>>();
 const preferences = reactive<Preferences>(readPreferences());
 // Poster ratings were looked up one title at a time until 0.14.1. Their store is no longer needed.
@@ -374,7 +380,27 @@ async function applyStatus(value: Status) {
   restoreQueue(); changingAccount = false;
   if (value.signInRequired) route.value = { name: 'profile', title: 'Profile' };
   else if (opened && route.value.name === 'profile') route.value = { name: 'home', title: 'Home' };
+  const last = reopening; reopening = undefined;
+  if (last && !value.signInRequired && last.mirror === value.mirror && last.account === (value.account?.id || '')) await reopen(last);
+  else await loadRoute();
+}
+/** The TV may close the app while another one is open. The next start goes back to what was playing. */
+async function reopen({ content, translatorId, season, episode, position }: Playing) {
+  history.push({ name: 'home', title: 'Home' });
+  detailSummary.value = content;
+  requestedContinue = { id: content.id, url: content.url, translatorId, season, episode, position: null, completed: false };
+  route.value = { name: 'details', title: content.title, url: content.url };
   await loadRoute();
+  if (route.value.url !== content.url || details.value?.url !== content.url || translator.value !== translatorId || chosenEpisode.value?.season !== season || chosenEpisode.value?.episode !== episode) return;
+  startAt.value = position;
+  await play();
+  if (!playerOpen.value) startAt.value = undefined;
+}
+function rememberPlaying(position: number | null) {
+  if (position === null) { forgetPlaying(); return; }
+  const item = details.value;
+  if (!item || !status.value || !playerOpen.value) return;
+  savePlaying({ mirror: status.value.mirror, account: status.value.account?.id || '', content: { id: item.id, url: item.url, title: item.title, type: item.type }, translatorId: translator.value, season: chosenEpisode.value?.season, episode: chosenEpisode.value?.episode, position });
 }
 async function initialize(newMirror = '') {
   initializing.value = true; bootstrapError.value = ''; accountError.value = '';
@@ -705,7 +731,10 @@ async function loadDetails(version = requestVersion, requestedTranslator?: strin
     translator.value = value.translators.find(item => item.id === desired)?.id || value.selectedTranslatorId || value.translators[0]?.id || '';
     if (!requestedTranslator && desired && translator.value === desired && (value.selectedTranslatorId || value.translators[0]?.id) !== desired) { await loadDetails(version, desired, preserveEpisode); return; }
     const wanted = preserveEpisode ? { season: selectedSeason.value, episode: selectedEpisode.value } : requestedContinue;
-    const selected = value.episodes.find(item => item.season === wanted?.season && item.episode === wanted?.episode) || value.episodes.find(item => !item.watched) || value.episodes[0];
+    const found = value.episodes.find(item => item.season === wanted?.season && item.episode === wanted?.episode);
+    // An episode left during its credits is finished, so the next one is up.
+    const finished = !preserveEpisode && requestedContinue && (requestedContinue.completed || nearEnd(requestedContinue.position || 0, requestedContinue.duration || 0));
+    const selected = found && finished && nextEpisode(value.episodes, found.season, found.episode) || found || value.episodes.find(item => !item.watched) || value.episodes[0];
     selectedSeason.value = selected?.season || 1; selectedEpisode.value = selected?.episode;
     if (!value.schedule?.some(item => item.season === selectedScheduleSeason.value)) { selectedScheduleSeason.value = value.schedule?.[0]?.season; scheduleExpanded.value = false; }
   } catch (error) { if (version === requestVersion && !screenController.signal.aborted) screenError.value = message(error); }
@@ -1077,5 +1106,5 @@ onBeforeUnmount(() => {
   </div>
   <div v-if="trailerOpen" class="modal-backdrop trailer-backdrop" data-focus-scope><section class="trailer-dialog" role="dialog" aria-modal="true" :aria-label="t('Trailer · {title}', { title: details?.title || route.title })"><header><div><p class="eyebrow">{{ t('TRAILER') }}</p><h2>{{ t('Trailer · {title}', { title: details?.title || route.title }) }}</h2></div><button data-autofocus data-nav-id="trailer-close" type="button" :aria-label="t('Close trailer')" @click="closeTrailer"><AppIcon name="close" /></button></header><div class="trailer-frame"><iframe v-if="trailerUrl && trailerStarted" :src="trailerUrl" :title="t('Trailer · {title}', { title: details?.title || route.title })" tabindex="-1" allow="autoplay; encrypted-media; picture-in-picture" allowfullscreen /><div v-else-if="trailerUrl" class="trailer-ready"><button data-nav-id="trailer-start" class="primary" type="button" @click="startTrailer"><AppIcon name="play" />{{ t('Play trailer') }}</button></div><div v-else-if="trailerLoading" class="trailer-loading" role="status"><span class="skeleton-block" /><p>{{ t('Loading trailer') }}</p></div><div v-else class="trailer-error" role="alert"><p>{{ trailerError || t('The trailer is unavailable right now.') }}</p></div></div></section></div>
   <div v-if="modal" class="modal-backdrop" data-focus-scope><section class="dialog" role="dialog" aria-modal="true" aria-labelledby="modal-title"><template v-if="modal === 'bookmark'"><p class="eyebrow">{{ t('ACCOUNT LISTS') }}</p><h2 id="modal-title">{{ t('My bookmarks') }}</h2><TvSelect :label="t('Choose a list')" :model-value="selectedList" :disabled="modalBusy" :options="lists.map(list => ({ value: list.id, label: list.name }))" @update:model-value="selectedList = String($event)" /><p v-if="listsError" class="error-text">{{ listsError }}</p><p v-if="!lists.length && !listsError" class="muted">{{ t('You have no bookmark lists yet. Create one to add titles to it.') }}</p><div class="actions"><button class="primary" :disabled="modalBusy || !selectedList" @click="setBookmark(true)">{{ t('Add') }}</button><button :disabled="modalBusy || !selectedList" @click="setBookmark(false)">{{ t('Remove from list') }}</button><button :disabled="modalBusy" @click="switchModal('list-new')">{{ t('New list') }}</button><button :disabled="modalBusy" @click="closeModal">{{ t('Close') }}</button></div></template><template v-else-if="modal === 'list-new' || modal === 'list-rename'"><h2 id="modal-title">{{ t(modal === 'list-new' ? 'New list' : 'Rename the list') }}</h2><form class="list-form" @submit.prevent="saveList"><label>{{ t('List name') }}<input v-model="listName" data-autofocus maxlength="60" autocomplete="off" :disabled="modalBusy" /></label><div class="actions"><button class="primary" type="submit" :disabled="modalBusy || !listName.trim()">{{ t(modal === 'list-new' ? 'Create' : 'Save') }}</button><button type="button" :disabled="modalBusy" @click="newListForTitle ? switchModal('bookmark') : closeModal()">{{ t('Cancel') }}</button></div></form></template><template v-else-if="modal === 'list-delete'"><h2 id="modal-title">{{ t('Delete the list “{name}”?', { name: currentList?.name || '' }) }}</h2><p class="muted">{{ currentList?.count ? t('The list and its bookmarks ({n}) will be deleted from your HDRezka account. This cannot be undone.', { n: currentList.count }) : t('The list will be deleted from your HDRezka account. This cannot be undone.') }}</p><div class="actions"><button class="primary" :disabled="modalBusy" @click="closeModal">{{ t('Keep the list') }}</button><button :disabled="modalBusy" @click="saveList">{{ t('Delete list') }}</button></div></template><template v-else-if="modal === 'logout'"><h2 id="modal-title">{{ t('Sign out of your account?') }}</h2><p class="muted">{{ t('Your bookmarks and watch history will be available after you sign in again.') }}</p><div class="actions"><button class="primary" :disabled="modalBusy" @click="closeModal">{{ t('Stay') }}</button><button :disabled="modalBusy" @click="logout">{{ t('Sign out') }}</button></div></template><template v-else><p class="eyebrow">{{ t('UNSAVED PROGRESS') }}</p><h2 id="modal-title">{{ t('Choose the current position') }}</h2><p>{{ t('Items left on this device: {n}. They have not been written to local storage yet.', { n: sync.count }) }}</p><p class="muted">{{ t('Sending again also updates the selected episode on HDRezka. If you have since watched on another device, keep its newer episode and delete this queue.') }}</p><p v-if="sync.error" class="error-text">{{ sync.error }}</p><div class="actions"><button class="primary" @click="retrySaves(); closeModal()">{{ t('Save again') }}</button><button @click="discardSaves">{{ t('Delete the queue only') }}</button><button @click="closeModal">{{ t('Decide later') }}</button></div></template><p v-if="modalError" class="error-text" role="alert">{{ modalError }}</p><p v-if="modalBusy" role="status">{{ t('Working…') }}</p></section></div>
-  <VideoPlayer v-if="playerOpen && details" ref="playerRef" :details="details" :translator-id="translator" :episode="chosenEpisode" :prepared-source="playbackSource" :preferences="preferences" :sync-status="sync.status" :sync-error="sync.error" :episode-sync-error="episodeSyncError" :episode-retry-blocked="sync.count > 0" :pending-positions="pendingPositions" :progress-supported="!!status?.account && status.capabilities.progress === true" :watched-supported="!!status?.account && status.capabilities.watched === true" :watched-busy="watchedPending.size > 0" :watched-error="watchedError" :watched-note="watchedNote" @close="closePlayer" @selection="updatePlaybackSelection" @save="saveProgress" @preferences="updatePreferences" @retry-save="retrySaves" @retry-episode-sync="retryEpisodeSync" @watched="setEpisodeWatched" @retry-watched="retryWatched" />
+  <VideoPlayer v-if="playerOpen && details" ref="playerRef" :details="details" :translator-id="translator" :episode="chosenEpisode" :prepared-source="playbackSource" :start-at="startAt" :preferences="preferences" :sync-status="sync.status" :sync-error="sync.error" :episode-sync-error="episodeSyncError" :episode-retry-blocked="sync.count > 0" :pending-positions="pendingPositions" :progress-supported="!!status?.account && status.capabilities.progress === true" :watched-supported="!!status?.account && status.capabilities.watched === true" :watched-busy="watchedPending.size > 0" :watched-error="watchedError" :watched-note="watchedNote" @close="closePlayer" @position="rememberPlaying" @selection="updatePlaybackSelection" @save="saveProgress" @preferences="updatePreferences" @retry-save="retrySaves" @retry-episode-sync="retryEpisodeSync" @watched="setEpisodeWatched" @retry-watched="retryWatched" />
 </template>

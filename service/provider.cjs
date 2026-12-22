@@ -453,6 +453,10 @@ function createProvider({ transport, progressFile, progress, lookup = dnsLookup 
         parsed.subtitles.forEach(track => subtitleURLs.add(track.url));
         return { ...parsed, translatorId, ...(details.type === 'series' ? { season: params.season, episode: params.episode } : {}) };
       }
+      case 'thumbnails': {
+        if (typeof params.url !== 'string' || !p.THUMBNAILS.test(params.url)) throw p.fail('INVALID_INPUT', 'Invalid parameters.');
+        return { items: p.parseThumbnails(await request(params.url, { headers: { 'X-Requested-With': 'XMLHttpRequest' } })) };
+      }
       case 'subtitle': {
         if (typeof params.url !== 'string' || !subtitleURLs.has(params.url)) throw p.fail('BLOCKED_URL', 'These subtitles do not belong to an available playback source.');
         const context = sessionContext();

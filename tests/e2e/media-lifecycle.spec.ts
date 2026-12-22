@@ -1,5 +1,6 @@
 import { test, expect, type Page } from '@playwright/test'
 import { chooseTvOption } from './tv-select'
+import { closePlayer } from './close-player'
 
 const backend = 'http://127.0.0.1:5174'
 
@@ -48,7 +49,7 @@ for (const event of ['visibilitychange', 'pagehide']) {
 test('closing releases the detached native player without saving a cleared position', async ({ page, request }) => {
   await openPlayer(page)
   const video = await page.locator('video').elementHandle()
-  await page.locator('.player-stage').focus(); await page.keyboard.press('Escape'); await page.keyboard.press('Escape')
+  await page.locator('.player-stage').focus(); await closePlayer(page)
   await expect(page.locator('video')).toHaveCount(0)
   await expect.poll(() => video!.evaluate(v => ({ paused: v.paused, source: v.getAttribute('src'), ready: v.readyState, network: v.networkState, buffered: v.buffered.length }))).toEqual({ paused: true, source: null, ready: 0, network: 0, buffered: 0 })
   await expect.poll(async () => (await (await request.get(backend + '/api/test/state')).json()).saves.at(-1)?.position).toBeGreaterThanOrEqual(25)
@@ -87,7 +88,7 @@ test('Back during a card translator read cannot reopen playback or request the s
   })
   await openPlayer(page)
   const video = await page.locator('video').elementHandle()
-  await page.locator('.player-stage').focus(); await page.keyboard.press('Escape'); await page.keyboard.press('Escape')
+  await page.locator('.player-stage').focus(); await closePlayer(page)
   await expect(page.locator('video')).toHaveCount(0)
   await chooseTvOption(page, page.getByRole('combobox', { name: 'Voiceover', exact: true }), '2')
   await started

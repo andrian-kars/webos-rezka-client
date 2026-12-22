@@ -1,5 +1,6 @@
 import { test, expect, type Page } from '@playwright/test'
 import { chooseTvOption } from './tv-select'
+import { closePlayer } from './close-player'
 
 const backend = 'http://127.0.0.1:5174'
 const series = { id: '100', url: 'https://hdrezka-home.tv/series/100-test.html', title: 'Тестовый сериал', type: 'series' }
@@ -210,7 +211,7 @@ test('card voice and episode survive playback, Back, reopen, and automatic next 
   await page.locator('[data-nav-id="continue-100"]').click()
   await page.locator('[data-nav-id="detail-play"]').click()
   await expect.poll(() => page.locator('video').evaluate(v => (v as HTMLVideoElement).readyState)).toBeGreaterThanOrEqual(2)
-  await page.locator('.player-stage').focus(); await page.keyboard.press('Escape'); await page.keyboard.press('Escape')
+  await page.locator('.player-stage').focus(); await closePlayer(page)
   await expect(page.locator('video')).toHaveCount(0)
   await page.locator('[data-nav-id="episode-1-2"]').click()
   await chooseTvOption(page, page.getByRole('combobox', { name: 'Voiceover', exact: true }), '2')
@@ -218,7 +219,7 @@ test('card voice and episode survive playback, Back, reopen, and automatic next 
   await page.locator('[data-nav-id="detail-play"]').click()
   await expect(page.locator('.player-heading')).toContainText('Episode 2')
   await expect.poll(() => page.locator('video').evaluate(v => (v as HTMLVideoElement).readyState)).toBeGreaterThanOrEqual(2)
-  await page.keyboard.press('Escape'); await page.keyboard.press('Escape')
+  await closePlayer(page)
   await expect(page.locator('video')).toHaveCount(0)
   await expect(page.getByRole('combobox', { name: 'Voiceover', exact: true })).toHaveAttribute('data-value', '2')
   await expect(page.locator('[data-nav-id="detail-play"]')).toContainText('episode 2')
@@ -228,7 +229,7 @@ test('card voice and episode survive playback, Back, reopen, and automatic next 
   await page.locator('video').evaluate(async element => { const video = element as HTMLVideoElement; video.currentTime = video.duration - 0.1; await video.play() })
   await page.getByRole('button', { name: 'Watch now', exact: true }).click()
   await expect(page.locator('.player-heading')).toContainText('Episode 3')
-  await page.keyboard.press('Escape'); await page.keyboard.press('Escape')
+  await closePlayer(page)
   await expect(page.locator('[data-nav-id="detail-play"]')).toContainText('episode 3')
   await expect(page.getByRole('combobox', { name: 'Voiceover', exact: true })).toHaveAttribute('data-value', '2')
   expect(await page.evaluate(() => JSON.parse(localStorage.getItem('rezka.preferences') || '{}').translatorId)).toBe('2')
@@ -318,7 +319,6 @@ test('automatic episode marking retains a quiet retry after a network failure', 
   await page.locator('[data-nav-id="continue-100"]').click()
   await expect(page.getByRole('button', { name: /Mark the episode as watched|Remove the watched mark/ })).toHaveCount(0)
   await page.locator('[data-nav-id="detail-play"]').click()
-  await page.getByRole('button', { name: 'Continue', exact: true }).click()
   await expect.poll(() => page.locator('video').evaluate(v => (v as HTMLVideoElement).readyState)).toBeGreaterThanOrEqual(2)
   await page.locator('video').evaluate(async element => { const v = element as HTMLVideoElement; v.currentTime = v.duration - 0.1; await v.play() })
   await page.getByRole('button', { name: 'Cancel', exact: true }).click()

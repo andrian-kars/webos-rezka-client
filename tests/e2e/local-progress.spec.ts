@@ -1,4 +1,5 @@
 import { test, expect, type Page } from '@playwright/test'
+import { closePlayer } from './close-player'
 const backend = 'http://127.0.0.1:5174'
 async function login(page: Page) {
   await page.goto('/')
@@ -38,7 +39,7 @@ test('guest playback, auto-next, close and reload never read or write account pr
   await expect(page.locator('.player-heading')).toContainText('Episode 2')
   await expect.poll(() => page.locator('video').evaluate(v => (v as HTMLVideoElement).readyState)).toBeGreaterThanOrEqual(2)
   await page.locator('video').evaluate(video => (video as HTMLVideoElement).pause())
-  await page.keyboard.press('Escape'); await page.keyboard.press('Escape')
+  await closePlayer(page)
   await expect(page.locator('video')).toHaveCount(0)
   await expect(page.locator('[data-nav-id="detail-play"]')).toBeFocused()
   await page.reload()
@@ -50,8 +51,6 @@ test('guest playback, auto-next, close and reload never read or write account pr
 
 test('seconds stay on this TV when episode synchronization fails and survive reload', async ({ page, request }) => {
   await login(page); await openSeries(page)
-  await expect(page.getByRole('dialog', { name: 'Continue watching?' })).toBeVisible()
-  await page.getByRole('button', { name: 'Continue', exact: true }).click()
   await expect.poll(() => page.locator('video').evaluate(v => (v as HTMLVideoElement).readyState)).toBeGreaterThanOrEqual(2)
   await request.post(backend + '/api/test/fail-episode-sync')
   await page.locator('video').evaluate(v => { (v as HTMLVideoElement).currentTime = 45 })
@@ -59,10 +58,10 @@ test('seconds stay on this TV when episode synchronization fails and survive rel
   await expect(page.locator('.player').getByRole('button', { name: 'Sync the episode again', exact: true })).toBeVisible()
   await expect(page.getByText('The episode was not sent to the account', { exact: false })).toHaveCount(0)
   await expect.poll(async () => (await (await request.get(backend + '/api/test/state')).json()).progress['100'].position).toBeGreaterThanOrEqual(45)
+  await closePlayer(page)
   await page.reload()
   await openSeries(page)
-  await expect(page.getByRole('dialog', { name: 'Continue watching?' })).toContainText('00:45')
-  await expect(page.getByRole('dialog', { name: 'Continue watching?' })).toBeVisible()
+  await expect.poll(() => page.locator('video').evaluate(v => (v as HTMLVideoElement).currentTime)).toBeGreaterThanOrEqual(45)
 })
 
 test('episode from another device wins without borrowing local seconds from the previous episode', async ({ page }) => {
@@ -74,7 +73,7 @@ test('episode from another device wins without borrowing local seconds from the 
   })
   await login(page); await openSeries(page)
   await expect.poll(() => page.locator('video').evaluate(v => (v as HTMLVideoElement).readyState)).toBeGreaterThanOrEqual(2)
-  await expect(page.getByRole('dialog', { name: 'Continue watching?' })).toHaveCount(0)
+  expect(await page.locator('video').evaluate(v => (v as HTMLVideoElement).currentTime)).toBeLessThan(10)
   await expect(page.locator('.player-heading')).toContainText('Episode 2')
   expect(await page.locator('video').evaluate(v => (v as HTMLVideoElement).currentTime)).toBeLessThan(10)
 })

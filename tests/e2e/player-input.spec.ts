@@ -1,5 +1,6 @@
 import { test, expect, type Page } from '@playwright/test'
 import { chooseTvOption } from './tv-select'
+import { closePlayer } from './close-player'
 const backend = 'http://127.0.0.1:5174'
 async function openPaused(page: Page) {
   await page.route('**/api/rpc', async route => {
@@ -253,7 +254,7 @@ test('held seek accumulates intended targets while native getters and events lag
   await expect(range).toHaveValue('60')
   await page.evaluate(() => (window as any).reportTime(58, true))
   await expect(range).toHaveValue('58')
-  await page.keyboard.press('Escape'); await page.keyboard.press('Escape')
+  await closePlayer(page)
   await expect.poll(async () => (await (await request.get(backend + '/api/test/state')).json()).saves.at(-1)?.position).toBe(58)
 })
 

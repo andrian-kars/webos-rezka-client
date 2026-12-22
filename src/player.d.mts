@@ -1,4 +1,4 @@
-import type { Episode, SaveProgress, StreamVariant, Translator } from './types';
+import type { Episode, SaveProgress, StreamVariant, Thumbnail, Translator } from './types';
 type SaveState = { status: 'idle' | 'pending' | 'synced' | 'failed'; count: number; error?: unknown };
 declare const player: {
   selectTranslator(choices: Translator[], preferred?: string, remote?: string, siteSelected?: string): string;
@@ -9,6 +9,8 @@ declare const player: {
   selectVariant(variants: StreamVariant[], preference?: string): StreamVariant | null;
   createSeekState(start?: number): { position(): number; pending(): boolean; reset(position?: number): void; hold(active: boolean): void; request(target: number): number | null; observe(position: number, seeking?: boolean, settled?: boolean): number | null };
   seekPosition(position: number, duration: number, direction: number, heldMs?: number, seekStep?: number): number;
+  nearEnd(position: number, duration: number): boolean;
+  thumbnailAt(items: Thumbnail[], time: number): Thumbnail | null;
   nextEpisode(episodes: Episode[], season?: number, episode?: number): Episode | null;
   previousEpisode(episodes: Episode[], season?: number, episode?: number): Episode | null;
   createProgressQueue(write: (value: SaveProgress) => Promise<unknown>, changed?: (state: SaveState) => void): {
@@ -28,6 +30,8 @@ export const selectVariant: typeof player.selectVariant;
 export const selectTranslator: typeof player.selectTranslator;
 export const createSeekState: typeof player.createSeekState;
 export const seekPosition: typeof player.seekPosition;
+export const nearEnd: typeof player.nearEnd;
+export const thumbnailAt: typeof player.thumbnailAt;
 export const nextEpisode: typeof player.nextEpisode;
 export const previousEpisode: typeof player.previousEpisode;
 export const createProgressQueue: typeof player.createProgressQueue;

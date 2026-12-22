@@ -106,7 +106,7 @@ test('player loading surface clears on native ready and never masks playback err
 })
 
 for (const fail of [false, true]) {
-  test(`player loading yields to ${fail ? 'progress error' : 'resume'} dialog`, async ({ page }) => {
+  test(`player loading yields to ${fail ? 'the progress error dialog' : 'the video at its saved position'}`, async ({ page }) => {
     await page.goto('/')
     await login(page)
     await page.locator('[data-nav-id="continue-100"]').click()
@@ -114,10 +114,12 @@ for (const fail of [false, true]) {
     await page.locator('[data-nav-id="detail-play"]').click()
     await checkSkeleton(page, 'player')
     release()
-    await expect(page.locator(fail ? '[data-progress-error]' : '[data-resume-dialog]')).toBeVisible()
+    if (fail) await expect(page.locator('[data-progress-error]')).toBeVisible()
+    else await expect.poll(() => page.locator('video').evaluate(v => (v as HTMLVideoElement).currentTime)).toBeGreaterThanOrEqual(25)
     await page.locator('video').dispatchEvent('waiting')
     await expect(page.locator('[data-skeleton="player"]')).toHaveCount(0)
-    await expect(page.getByRole('dialog').getByRole('button').first()).toBeFocused()
+    if (fail) await expect(page.getByRole('dialog').getByRole('button').first()).toBeFocused()
+    else await expect(page.getByRole('dialog')).toHaveCount(0)
   })
 }
 

@@ -24,6 +24,7 @@ const paths = {
   subtitles: 'M4 6h16v12H4V6ZM7 10h4M7 14h6M15 10h2M15 14h2',
   check: 'm4 12 5 5L20 6',
   close: 'm5 5 14 14M5 19 19 5',
+  restart: 'M4 4v5h5M4.6 9A8 8 0 1 1 4 13',
   refresh: 'M20 7v5h-5M4 17v-5h5M5 7a8 8 0 0 1 13-2l2 7M4 12l2 7a8 8 0 0 0 13-2',
 } as const;
 defineProps<{ name: keyof typeof paths }>();

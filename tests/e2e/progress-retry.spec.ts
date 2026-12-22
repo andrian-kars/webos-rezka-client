@@ -26,7 +26,6 @@ test('retrying episode sync cannot replace a newer pending local position', asyn
   await page.locator('[data-nav-id="nav-home"]').click()
   await page.locator('[data-nav-id="continue-100"]').click()
   await page.locator('[data-nav-id="detail-play"]').click()
-  await page.getByRole('button', { name: 'Continue', exact: true }).click()
   await expect.poll(() => page.locator('video').evaluate(video => video.readyState)).toBeGreaterThanOrEqual(2)
 
   await request.post(backend + '/api/test/fail-episode-sync')

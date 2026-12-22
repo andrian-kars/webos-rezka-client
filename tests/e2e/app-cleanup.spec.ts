@@ -1,4 +1,5 @@
 import { test, expect } from '@playwright/test'
+import { closePlayer } from './close-player'
 test.beforeEach(async ({ request }) => { await request.post('http://127.0.0.1:5174/api/test/reset') })
 
 test('cold guest startup is not a login gate', async ({ page }) => {
@@ -92,7 +93,7 @@ test('Search has no decorative empty card and visible screens have no Back chrom
   await page.locator('[data-nav-id="detail-play"]').click()
   await expect.poll(() => page.locator('video').evaluate(v => (v as HTMLVideoElement).readyState)).toBeGreaterThanOrEqual(2)
   await expect(page.locator('.player-heading').getByRole('button', { name: 'Back', exact: true })).toHaveCount(0)
-  await page.locator('.player-stage').focus(); await page.keyboard.press('Escape'); await page.keyboard.press('Escape')
+  await page.locator('.player-stage').focus(); await closePlayer(page)
   await expect(page.locator('video')).toHaveCount(0)
 })
 

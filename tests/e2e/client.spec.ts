@@ -1,5 +1,6 @@
 import { test, expect, type Page } from '@playwright/test'
 import { chooseTvOption } from './tv-select'
+import { closePlayer } from './close-player'
 
 const backend = 'http://127.0.0.1:5174'
 async function login(page: Page) {
@@ -16,8 +17,6 @@ async function login(page: Page) {
 async function playSeries(page: Page) {
   await page.locator('[data-nav-id="continue-100"]').click()
   await page.locator('[data-nav-id="detail-play"]').click()
-  await expect(page.getByRole('dialog', { name: 'Continue watching?' })).toBeVisible()
-  await page.getByRole('button', { name: 'Continue', exact: true }).click()
   await expect.poll(() => page.locator('video').evaluate(v => (v as HTMLVideoElement).readyState)).toBeGreaterThanOrEqual(2)
 }
 test.beforeEach(async ({ request }) => { await request.post(backend + '/api/test/reset') })
@@ -89,7 +88,7 @@ test('resume loads local position, remote seeks 10 seconds and closing saves', a
   await page.locator('.player-stage').focus()
   await page.keyboard.press('ArrowRight')
   await expect.poll(() => page.locator('video').evaluate(v => (v as HTMLVideoElement).currentTime)).toBeCloseTo(before + 10, 0)
-  await page.keyboard.press('Escape'); await page.keyboard.press('Escape')
+  await closePlayer(page)
   await expect(page.locator('video')).toHaveCount(0)
   await expect.poll(async () => (await (await request.get(backend + '/api/test/state')).json()).progress['100'].position).toBeGreaterThan(34)
 })
@@ -101,7 +100,7 @@ test('failed progress keeps a quiet recovery control after leaving the player', 
   await page.locator('.player-stage').click()
   await expect(page.locator('.player').getByRole('button', { name: 'Save progress again', exact: true })).toBeVisible()
   await page.locator('.player-stage').focus()
-  await page.keyboard.press('Escape'); await page.keyboard.press('Escape')
+  await closePlayer(page)
   await expect(page.getByRole('button', { name: 'Check saved progress', exact: true })).toBeVisible()
   await request.post(backend + '/api/test/fail-save?value=false')
   await page.getByRole('button', { name: 'Check saved progress', exact: true }).click()
@@ -114,7 +113,6 @@ test('quality/subtitles survive episode completion and cancelled auto-next', asy
   await login(page)
   await page.locator('[data-nav-id="continue-100"]').click()
   await page.locator('[data-nav-id="detail-play"]').click()
-  await page.getByRole('button', { name: 'Continue', exact: true }).click()
   await expect.poll(() => page.locator('video').evaluate(v => (v as HTMLVideoElement).readyState)).toBeGreaterThanOrEqual(2)
   await chooseTvOption(page, page.getByRole('combobox', { name: 'Subtitles', exact: true }), 'ru')
   await chooseTvOption(page, page.getByRole('combobox', { name: 'Quality', exact: true }), '360p')

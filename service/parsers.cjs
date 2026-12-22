@@ -482,7 +482,19 @@ function parseStreams(data) {
     const language = data.subtitle_lns?.[track.label];
     return { id: language || String(index), label: track.label, language, url, format: /\.vtt(?:[?#]|$)/.test(url) ? 'vtt' : /\.srt(?:[?#]|$)/.test(url) ? 'srt' : undefined };
   });
-  return { variants, subtitles };
+  const thumbnails = typeof data.thumbnails === 'string' && THUMBNAILS.test(data.thumbnails) ? data.thumbnails : undefined;
+  return { variants, subtitles, ...(thumbnails ? { thumbnails } : {}) };
+}
+// The timeline's pictures: a WebVTT list whose every entry points at one frame in a sheet of small ones.
+const THUMBNAILS = /^\/ajax\/get_cdn_tiles\/\d+\/\d+\/(?:\?t=\d+)?$/;
+function parseThumbnails(source) {
+  const items = [];
+  for (const [, hours, minutes, seconds, address, ...frame] of String(source).matchAll(/(\d{2,}):(\d{2}):(\d{2})\.\d{3}[ \t]+-->[^\n]*\n[ \t]*(\S+?)#xywh=(\d+),(\d+),(\d+),(\d+)/g)) {
+    const url = mediaUrl(address), [x, y, width, height] = frame.map(Number);
+    if (url && width && height) items.push({ start: hours * 3600 + minutes * 60 + Number(seconds), url, x, y, width, height });
+    if (items.length >= 5000) break;
+  }
+  return items;
 }
 function subtitleText(source) {
   if (typeof source !== 'string') throw fail('UNSUPPORTED_PROTOCOL', 'Invalid subtitles.');
@@ -569,7 +581,7 @@ function parseContinue(html, mirror) {
     return { id, url, title: clean(link), poster: mediaUrl(attr(link, 'data-cover_url'), mirror), meta: meta || undefined, type, ...(status ? { status } : {}), progress: { id, url, position: null, completed: node.classList.contains('watched-row'), ...(selection ? { translatorId: selection[1], season: Number(selection[2]), episode: Number(selection[3]) } : episode ? { season: Number(episode[1]), episode: Number(episode[2]) } : {}), ...(numeric(saveId) ? { saveId } : {}) } };
   });
 }
-module.exports = { fail, document, pageSummary, siteDocument, isSignInPage, contentUrl, personUrl, parseAccount, parseAccountName, isRussian, parsePage, parseCollections, parseSuggestions, parseNewEpisodes, parseDetails, parsePerson, parseQuickRating, parseTrailer, parseEpisodes, parseWatched, applyWatched, translatorSelection, parseStreams, subtitleText, parseBookmarkLists, parseComments, parseContinue };
+module.exports = { fail, document, pageSummary, siteDocument, isSignInPage, contentUrl, personUrl, parseAccount, parseAccountName, isRussian, parsePage, parseCollections, parseSuggestions, parseNewEpisodes, parseDetails, parsePerson, parseQuickRating, parseTrailer, parseEpisodes, parseWatched, applyWatched, translatorSelection, parseStreams, THUMBNAILS, parseThumbnails, subtitleText, parseBookmarkLists, parseComments, parseContinue };
 
 /*
 MIT License — ndenissov/HDRezka

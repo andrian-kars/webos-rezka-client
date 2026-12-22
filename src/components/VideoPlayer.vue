@@ -5,13 +5,13 @@ import TvSelect from './TvSelect.vue';
 import TvSettings from './TvSettings.vue';
 import ClockText from './ClockText.vue';
 import AppIcon from './AppIcon.vue';
-import { nextEpisode, previousEpisode, seekPosition, selectVariant, qualityPreference, qualityOrder, findVariant, videoRectangle, createSeekState } from '../player.mjs';
+import { nearEnd, nextEpisode, previousEpisode, thumbnailAt, seekPosition, selectVariant, qualityPreference, qualityOrder, findVariant, videoRectangle, createSeekState } from '../player.mjs';
 import { focusFirst } from '../navigation';
 import { t } from '../i18n';
 import { preferenceOptions } from '../preferences';
-import type { Details, Episode, Methods, PlaybackSource, Preferences, Progress, SaveProgress, StreamVariant, Subtitle } from '../types';
-const props = defineProps<{ details: Details; preparedSource?: PlaybackSource; translatorId: string; episode?: Episode; preferences: Preferences; syncStatus: string; syncError: string; episodeSyncError: string; episodeRetryBlocked: boolean; pendingPositions: SaveProgress[]; progressSupported: boolean; watchedSupported: boolean; watchedBusy: boolean; watchedError: string; watchedNote: string }>();
-const emit = defineEmits<{ close: []; save: [value: SaveProgress]; preferences: [value: Preferences]; selection: [value: { details: Details; translatorId: string; episode?: Episode }]; retrySave: []; retryEpisodeSync: []; watched: [value: Methods['setEpisodeWatched']['params']]; retryWatched: [] }>();
+import type { Details, Episode, Methods, PlaybackSource, Preferences, Progress, SaveProgress, StreamVariant, Subtitle, Thumbnail } from '../types';
+const props = defineProps<{ details: Details; preparedSource?: PlaybackSource; startAt?: number; translatorId: string; episode?: Episode; preferences: Preferences; syncStatus: string; syncError: string; episodeSyncError: string; episodeRetryBlocked: boolean; pendingPositions: SaveProgress[]; progressSupported: boolean; watchedSupported: boolean; watchedBusy: boolean; watchedError: string; watchedNote: string }>();
+const emit = defineEmits<{ close: []; position: [value: number | null]; save: [value: SaveProgress]; preferences: [value: Preferences]; selection: [value: { details: Details; translatorId: string; episode?: Episode }]; retrySave: []; retryEpisodeSync: []; watched: [value: Methods['setEpisodeWatched']['params']]; retryWatched: [] }>();
 const video = ref<HTMLVideoElement>();
 const stage = ref<HTMLElement>();
 const controls = ref<HTMLElement>();
@@ -22,6 +22,7 @@ const subtitleControl = ref<InstanceType<typeof TvSelect>>();
 const settingsControl = ref<InstanceType<typeof TvSettings>>();
 const subtitleBox = ref<HTMLElement>();
 const errorRetry = ref<HTMLButtonElement>();
+const nextButton = ref<HTMLButtonElement>();
 const seekState = createSeekState();
 let metadataApplied = false;
 let playAfterLoad = true;
@@ -77,7 +78,7 @@ const loading = ref(true);
 const error = ref('');
 const errorKind = ref('');
 const progressError = ref('');
-const resume = ref<Progress | null>(null);
+const resumed = ref(false);
 const paused = ref(true);
 const position = ref(0);
 const duration = ref(0);
@@ -102,7 +103,7 @@ const feedback = ref<{ action: 'play' | 'pause' | 'seek'; amount?: number } | nu
 let feedbackTimer: ReturnType<typeof setTimeout> | undefined;
 const ready = ref(false);
 const frameReady = ref(false);
-const showSkeleton = computed(() => loading.value && !frameReady.value && !resume.value && !progressError.value && !error.value);
+const showSkeleton = computed(() => loading.value && !frameReady.value && !progressError.value && !error.value);
 let selectionVersion = 0;
 let controller: AbortController | undefined;
 let pendingPosition = 0;
@@ -118,6 +119,67 @@ let countdownTimer: ReturnType<typeof setInterval> | undefined;
 let backTimer: ReturnType<typeof setTimeout> | undefined;
 const next = computed(() => nextEpisode(currentDetails.value.episodes, episode.value?.season, episode.value?.episode));
 const previous = computed(() => previousEpisode(currentDetails.value.episodes, episode.value?.season, episode.value?.episode));
+// During the credits the bar offers the next episode, and the episode counts as watched.
+const finishing = computed(() => ready.value && nearEnd(position.value, duration.value));
+const nextOffered = computed(() => finishing.value && !!next.value && countdown.value === null && !error.value);
+let offerTimer: ReturnType<typeof setTimeout> | undefined;
+const popupOpen = () => !!document.querySelector('.tv-select-backdrop');
+function focusNext() {
+  if (nextOffered.value && showControls.value && !leaving && !backgrounded && !popupOpen()) nextButton.value?.focus({ preventScroll: true });
+}
+// While the bar is already up, only after a moment without seeking, so that the button does not take a press meant for the timeline.
+function offerNext() {
+  if (offerTimer) clearTimeout(offerTimer);
+  if (nextOffered.value) offerTimer = setTimeout(() => {
+    const active = document.activeElement;
+    if (!heldKey && (active === timeline.value || active === stage.value || active === document.body)) focusNext();
+  }, 1000);
+}
+watch(nextOffered, offerNext, { flush: 'post' });
+let watchedSent = '';
+function markWatched() {
+  const item = episode.value;
+  if (!props.watchedSupported || !item || watchedSent === `${item.season}:${item.episode}`) return;
+  watchedSent = `${item.season}:${item.episode}`;
+  emit('watched', { url: currentDetails.value.url, season: item.season, episode: item.episode, watched: true });
+}
+// The timeline shows the picture at the pointer, or at the place the arrows seek to.
+const thumbnails = ref<Thumbnail[]>([]);
+const previewTime = ref<number | null>(null);
+let thumbnailsAsked = false;
+let previewTimer: ReturnType<typeof setTimeout> | undefined;
+watch(source, () => { thumbnails.value = []; thumbnailsAsked = false; });
+const preview = computed(() => {
+  if (previewTime.value === null || !duration.value) return null;
+  const image = thumbnailAt(thumbnails.value, previewTime.value), scale = image ? 272 / image.width : 1;
+  return {
+    time: formatTime(previewTime.value), left: `calc(7px + (100% - 14px) * ${previewTime.value / duration.value})`,
+    frame: image && { height: `${image.height * scale}px` },
+    image: image && { width: `${image.width}px`, height: `${image.height}px`, transform: `scale(${scale})`, background: `url("${image.url}") -${image.x}px -${image.y}px no-repeat` },
+  };
+});
+/** One request for each video, and only once someone looks for a place in it. */
+async function loadThumbnails() {
+  const from = source.value;
+  if (thumbnailsAsked || !from?.thumbnails) return;
+  thumbnailsAsked = true;
+  try {
+    const result = await api.call('thumbnails', { url: from.thumbnails });
+    if (source.value === from) thumbnails.value = result.items;
+  } catch { /* The time shows without a picture. */ }
+}
+function showPreview(time: number, hideAfter = 0) {
+  if (previewTimer) clearTimeout(previewTimer);
+  previewTime.value = time; void loadThumbnails();
+  if (hideAfter) previewTimer = setTimeout(hidePreview, hideAfter);
+}
+function hidePreview() { if (previewTimer) clearTimeout(previewTimer); previewTime.value = null; }
+function previewPointer(event: PointerEvent) {
+  const bounds = timeline.value?.getBoundingClientRect();
+  if (!bounds || !ready.value || !duration.value) return;
+  // The handle is 14 pixels wide, so its centre never reaches the ends.
+  showPreview(Math.min(1, Math.max(0, (event.clientX - bounds.left - 7) / (bounds.width - 14))) * duration.value);
+}
 const formatTime = (value: number) => { const s = Math.max(0, Math.floor(value || 0)); return `${s >= 3600 ? `${Math.floor(s / 3600)}:` : ''}${String(Math.floor(s / 60) % 60).padStart(2, '0')}:${String(s % 60).padStart(2, '0')}`; };
 const message = (value: unknown) => value instanceof Error ? value.message : t('Could not complete the request. Please try again.');
 watch(error, async value => {
@@ -132,15 +194,16 @@ function save(completed = false) {
   emit('save', { id: currentDetails.value.id, url: currentDetails.value.url, translatorId: translator.value, season: episode.value?.season, episode: episode.value?.episode, position: Math.min(duration.value, Math.max(0, (seekState.pending() ? seekState.position() : video.value?.currentTime) ?? position.value)), duration: duration.value, completed, updatedAt: new Date(capturedAt).toISOString(), saveId: `${capturedAt}-${Math.random().toString(36).slice(2)}` });
 }
 function cancelCountdown() { if (countdownTimer) clearInterval(countdownTimer); countdown.value = null; }
-async function focusZone(zone: 'timeline' | 'actions' | 'hidden') {
+async function focusZone(zone: 'timeline' | 'actions' | 'next' | 'hidden') {
   if (zone === 'hidden') {
     if (hideTimer) clearTimeout(hideTimer);
-    showControls.value = false; stage.value?.focus({ preventScroll: true }); return;
+    hidePreview(); showControls.value = false; stage.value?.focus({ preventScroll: true }); return;
   }
   reveal();
   await nextTick();
   if (leaving || backgrounded || document.querySelector('.tv-select-backdrop')) return;
-  if (zone === 'timeline' && ready.value) timeline.value?.focus({ preventScroll: true });
+  if (zone === 'next') focusNext();
+  else if (zone === 'timeline' && ready.value) timeline.value?.focus({ preventScroll: true });
   else if (actions.value) {
     const preferred = actions.value.querySelector<HTMLElement>('.player-toggle:not(:disabled)');
     if (preferred) preferred.focus({ preventScroll: true }); else focusFirst(actions.value);
@@ -148,16 +211,26 @@ async function focusZone(zone: 'timeline' | 'actions' | 'hidden') {
 }
 function reveal() {
   if (leaving) return;
+  const hidden = !showControls.value;
   showControls.value = true;
+  if (hidden && nextOffered.value) void nextTick(focusNext);
   if (hideTimer) clearTimeout(hideTimer);
   hideTimer = setTimeout(() => {
-    if (!paused.value && !document.querySelector('.tv-select-backdrop') && countdown.value === null && !error.value && !resume.value) {
+    if (!paused.value && !document.querySelector('.tv-select-backdrop') && countdown.value === null && !error.value) {
       void focusZone('hidden');
     }
   }, 5000);
 }
-async function selectPlayback(nextTranslator = translator.value, nextSelection = episode.value, automatic = false) {
+// The browser repeats the last position when the page changes under a resting pointer, and a Magic Remote trembles in the hand.
+let pointerX = NaN, pointerY = NaN, pointerQuietUntil = 0;
+function pointerMoved(event: PointerEvent) {
+  if (performance.now() < pointerQuietUntil || Math.abs(event.clientX - pointerX) + Math.abs(event.clientY - pointerY) < 4) return;
+  pointerX = event.clientX; pointerY = event.clientY;
+  reveal();
+}
+async function selectPlayback(nextTranslator = translator.value, nextSelection = episode.value, automatic = false, startAt?: number) {
   save(video.value?.ended || false);
+  if (finishing.value && (nextSelection?.season !== episode.value?.season || nextSelection?.episode !== episode.value?.episode)) markWatched();
   resetSubtitle(true);
   ready.value = false; frameReady.value = false;
   video.value?.pause();
@@ -165,7 +238,8 @@ async function selectPlayback(nextTranslator = translator.value, nextSelection =
   controller?.abort();
   controller = new AbortController();
   const version = ++selectionVersion;
-  loading.value = true; error.value = ''; errorKind.value = ''; progressError.value = ''; resume.value = null; subtitleError.value = '';
+  loading.value = true; error.value = ''; errorKind.value = ''; progressError.value = ''; resumed.value = false; subtitleError.value = ''; hidePreview();
+  let start = startAt || 0;
   try {
     if (nextTranslator !== translator.value) {
       const details = await api.call('details', { url: currentDetails.value.url, translatorId: nextTranslator }, { signal: controller.signal });
@@ -179,17 +253,12 @@ async function selectPlayback(nextTranslator = translator.value, nextSelection =
     emit('selection', { details: currentDetails.value, translatorId: nextTranslator, episode: nextSelection });
     source.value = undefined; variant.value = null;
     pendingPosition = 0; position.value = 0; duration.value = 0; seekState.reset(); metadataApplied = false;
-    if (props.progressSupported && !automatic) {
+    if (props.progressSupported && !automatic && startAt === undefined) {
       try {
         const pending = props.pendingPositions.find(item => item.id === currentDetails.value.id && item.translatorId === nextTranslator && item.season === nextSelection?.season && item.episode === nextSelection?.episode);
         const progress = pending || await api.call('progress', { id: currentDetails.value.id, url: currentDetails.value.url, translatorId: nextTranslator, season: nextSelection?.season, episode: nextSelection?.episode }, { signal: controller.signal });
         if (version !== selectionVersion) return;
-        if (progress && !progress.completed && progress.position !== null && progress.position > 0) {
-          resume.value = progress;
-          loading.value = false;
-          await nextTick(); focusFirst(document.querySelector('[data-resume-dialog]') || document);
-          return;
-        }
+        if (progress && !progress.completed && progress.position && !nearEnd(progress.position, progress.duration || 0)) start = progress.position;
       } catch (failure) {
         if (version !== selectionVersion || controller.signal.aborted) return;
         progressError.value = message(failure);
@@ -198,7 +267,8 @@ async function selectPlayback(nextTranslator = translator.value, nextSelection =
         return;
       }
     }
-    await loadStreams(0, version);
+    resumed.value = start > 0;
+    await loadStreams(start, version);
   } catch (failure) {
     if (version !== selectionVersion || controller.signal.aborted) return;
     error.value = message(failure); errorKind.value = t('Could not get the video'); loading.value = false; reveal();
@@ -206,7 +276,7 @@ async function selectPlayback(nextTranslator = translator.value, nextSelection =
 }
 async function loadStreams(start: number, version = selectionVersion, fresh = false) {
   const request = ++streamsRequest;
-  resume.value = null; progressError.value = ''; loading.value = true;
+  progressError.value = ''; loading.value = true;
   try {
     const prepared = !fresh && !preparedUsed && props.preparedSource?.translatorId === translator.value && props.preparedSource.season === episode.value?.season && props.preparedSource.episode === episode.value?.episode ? props.preparedSource : undefined;
     preparedUsed = true;
@@ -392,20 +462,26 @@ function seek(direction: number, heldMs = 0) {
   if (target !== before) applyNativeSeek(seekState.request(target));
   const amount = Math.round(position.value - before);
   if (amount) showFeedback('seek', amount);
-  reveal();
+  reveal(); showPreview(position.value, 1500); offerNext();
 }
-function scrub(event: Event) { if (video.value && ready.value) { applyNativeSeek(seekState.request(Number((event.target as HTMLInputElement).value))); cancelCountdown(); reveal(); } }
-function onPause() { paused.value = true; if (leaving) return; if (!backgrounded) save(video.value?.ended || false); reveal(); }
+function scrub(event: Event) { if (video.value && ready.value) { applyNativeSeek(seekState.request(Number((event.target as HTMLInputElement).value))); cancelCountdown(); reveal(); offerNext(); } }
+function startOver() {
+  if (!video.value || !ready.value) return;
+  resumed.value = false; applyNativeSeek(seekState.request(0)); void focusZone('actions');
+}
+/** Tells the app where playback is, so that it can go back there if the TV closes the app. There is no going back to a video that ended. */
+function reportPosition() { if (ready.value && duration.value > 0) emit('position', video.value?.ended ? null : seekState.pending() ? seekState.position() : video.value?.currentTime ?? position.value); }
+function onPause() { paused.value = true; if (leaving) return; if (!backgrounded) { save(video.value?.ended || false); reportPosition(); } reveal(); }
 function ended() {
   if (leaving || seekState.pending() && seekState.position() < duration.value - 1) return;
   paused.value = true; save(true); reveal();
-  if (props.watchedSupported && episode.value) emit('watched', { url: currentDetails.value.url, season: episode.value.season, episode: episode.value.episode, watched: true });
+  markWatched();
   if (document.querySelector('.tv-select-backdrop')) { cancelCountdown(); return; }
   if (backgrounded || document.hidden || !next.value || !props.preferences.autoNext) return;
   countdown.value = 10;
   void nextTick(() => {
     if (document.querySelector('.tv-select-backdrop')) cancelCountdown();
-    else document.querySelector<HTMLElement>('[data-cancel-next]')?.focus();
+    else document.querySelector<HTMLElement>('.next-start')?.focus();
   });
   countdownTimer = setInterval(() => {
     if (document.querySelector('.tv-select-backdrop')) { cancelCountdown(); return; }
@@ -424,21 +500,30 @@ function close() {
   const popup = [qualityControl.value, subtitleControl.value, settingsControl.value].find(control => control?.isOpen());
   if (popup) { void popup.close(); return; }
   if (countdown.value !== null) { cancelCountdown(); return; }
-  leaving = true; save(video.value?.ended || false); video.value?.pause(); emit('close');
+  leaving = true; save(video.value?.ended || false); video.value?.pause();
+  if (finishing.value) {
+    // Left during the credits, so the series page goes on to the next episode.
+    if (next.value) emit('selection', { details: currentDetails.value, translatorId: translator.value, episode: next.value });
+    markWatched();
+  }
+  emit('close');
 }
 function requestBack() {
   const popup = [qualityControl.value, subtitleControl.value, settingsControl.value].find(control => control?.isOpen());
   if (popup) { disarmBack(); void popup.close(); return; }
   if (countdown.value !== null) { disarmBack(); cancelCountdown(); return; }
-  if (resume.value || progressError.value || error.value) { close(); return; }
+  if (progressError.value || error.value) { close(); return; }
   if (backArmed.value) { close(); return; }
+  // The first press only clears the picture. There is none to clear before the video starts or after it ends.
+  if (showControls.value && frameReady.value && !video.value?.ended) { pointerQuietUntil = performance.now() + 800; void focusZone('hidden'); return; }
   backArmed.value = true;
   if (backTimer) clearTimeout(backTimer);
   backTimer = setTimeout(disarmBack, 2000);
 }
 defineExpose({ close, requestBack });
 function keydown(event: KeyboardEvent) {
-  if (event.defaultPrevented || resume.value || progressError.value) return;
+  // webOS reports that the pointer appeared or disappeared as the keys 1536 and 1537. Nobody pressed anything.
+  if (event.defaultPrevented || progressError.value || [1536, 1537].includes(event.keyCode)) return;
   if (event.key !== 'Escape' && event.key !== 'Backspace' && event.keyCode !== 461) disarmBack();
   if (document.querySelector('.tv-select-backdrop')) {
     if ([412, 417, 415, 19, 10252].includes(event.keyCode)) event.preventDefault();
@@ -448,6 +533,8 @@ function keydown(event: KeyboardEvent) {
   const key = event.key;
   if ([415, 19, 10252].includes(event.keyCode) || ((key === 'Enter' || key === ' ') && (active === stage.value || active === timeline.value))) {
     event.preventDefault();
+    // In the credits OK first brings up the bar, with the next episode in focus.
+    if (event.keyCode !== 415 && event.keyCode !== 19 && event.keyCode !== 10252 && !showControls.value && nextOffered.value) { reveal(); return; }
     if (event.keyCode === 415) { if (video.value?.paused) toggle(); else if (ready.value) showFeedback('play'); }
     else if (event.keyCode === 19) { if (video.value && !video.value.paused) toggle(); else if (ready.value) showFeedback('pause'); }
     else toggle();
@@ -455,12 +542,14 @@ function keydown(event: KeyboardEvent) {
   }
   if (error.value) { reveal(); return; }
   const inActions = active instanceof Node && actions.value?.contains(active);
+  const onNext = !!active && active === nextButton.value;
   if (['ArrowUp', 'ArrowDown'].includes(key)) {
     event.preventDefault();
     if (verticalKey === key) return;
     verticalKey = key;
-    if (!showControls.value || active === stage.value) void focusZone(key === 'ArrowDown' ? 'timeline' : 'actions');
-    else if (active === timeline.value) void focusZone(key === 'ArrowDown' ? 'actions' : 'hidden');
+    if (!showControls.value || active === stage.value) void focusZone(nextOffered.value ? 'next' : key === 'ArrowDown' ? 'timeline' : 'actions');
+    else if (active === timeline.value) void focusZone(key === 'ArrowDown' ? 'actions' : nextOffered.value ? 'next' : 'hidden');
+    else if (onNext) void focusZone(key === 'ArrowDown' ? 'timeline' : 'hidden');
     else if (inActions) void focusZone(key === 'ArrowDown' ? 'hidden' : 'timeline');
     else void focusZone('timeline');
     return;
@@ -471,7 +560,7 @@ function keydown(event: KeyboardEvent) {
     buttons[buttons.indexOf(active as HTMLButtonElement) + (key === 'ArrowRight' ? 1 : -1)]?.focus({ preventScroll: true });
     return;
   }
-  if (((active === stage.value || !showControls.value || active === timeline.value) && ['ArrowLeft', 'ArrowRight'].includes(key)) || [412, 417].includes(event.keyCode)) {
+  if (((active === stage.value || onNext || !showControls.value || active === timeline.value) && ['ArrowLeft', 'ArrowRight'].includes(key)) || [412, 417].includes(event.keyCode)) {
     event.preventDefault();
     const now = performance.now();
     const direction = key === 'ArrowLeft' || event.keyCode === 412 ? -1 : 1;
@@ -483,7 +572,8 @@ function keydown(event: KeyboardEvent) {
     lastSeekAt = now; void focusZone('timeline');
     return;
   }
-  reveal();
+  // Any other key keeps the bar up, but only these bring it back.
+  if (showControls.value || ['Enter', ' ', 'Tab'].includes(key)) reveal();
 }
 function endSeekHold() {
   heldKey = ''; heldStarted = 0; lastSeekAt = -Infinity; seekState.hold(false); position.value = seekState.position();
@@ -498,7 +588,7 @@ function pageExit() {
   if (leaving) return;
   backgrounded = true; feedback.value = null; resetRemoteHolds();
   if (feedbackTimer) clearTimeout(feedbackTimer);
-  save(video.value?.ended || false);
+  save(video.value?.ended || false); reportPosition();
   video.value?.pause();
   cancelCountdown();
 }
@@ -511,8 +601,8 @@ onMounted(() => {
   window.addEventListener('pageshow', visibilityChanged);
   window.addEventListener('resize', layoutVideo);
   window.addEventListener('blur', resetRemoteHolds);
-  saveTimer = setInterval(() => { if (video.value && !video.value.paused) save(); }, 10000);
-  void selectPlayback();
+  saveTimer = setInterval(() => { if (video.value && !video.value.paused) { save(); reportPosition(); } }, 10000);
+  void selectPlayback(translator.value, episode.value, false, props.startAt);
 });
 onBeforeUnmount(() => {
   clearInterval(nowTimer);
@@ -524,11 +614,11 @@ onBeforeUnmount(() => {
   document.removeEventListener('visibilitychange', visibilityChanged); window.removeEventListener('pageshow', visibilityChanged);
   window.removeEventListener('resize', layoutVideo);
   window.removeEventListener('blur', resetRemoteHolds);
-  if (saveTimer) clearInterval(saveTimer); if (hideTimer) clearTimeout(hideTimer); if (feedbackTimer) clearTimeout(feedbackTimer); if (backTimer) clearTimeout(backTimer); cancelCountdown();
+  if (saveTimer) clearInterval(saveTimer); if (hideTimer) clearTimeout(hideTimer); if (feedbackTimer) clearTimeout(feedbackTimer); if (backTimer) clearTimeout(backTimer); if (offerTimer) clearTimeout(offerTimer); hidePreview(); cancelCountdown();
 });
 </script>
 <template>
-  <section class="player" data-focus-scope :aria-label="t('Video player')" @pointermove="reveal" @pointerdown="disarmBack">
+  <section class="player" data-focus-scope :aria-label="t('Video player')" @pointermove="pointerMoved" @pointerdown="disarmBack">
     <div ref="stage" class="player-stage" tabindex="0" role="button" :aria-label="t(paused ? 'Play video' : 'Pause video')" aria-keyshortcuts="Enter Space ArrowLeft ArrowRight" @click="toggle">
       <video ref="video" :src="variant?.url" :style="videoStyle" @resize="layoutVideo" playsinline preload="metadata" @loadedmetadata="loaded" @loadeddata="frameLoaded" @canplay="frameLoaded" @timeupdate="timeUpdated()" @seeked="timeUpdated(true)" @durationchange="durationChanged" @play="paused = false; reveal()" @pause="onPause" @ended="ended" @error="mediaError" @waiting="loading = true" @playing="frameLoaded">
         <track v-for="track in subtitleTracks" :key="track.blobUrl" kind="subtitles" :src="track.blobUrl" :srclang="track.language" :label="track.label" :data-subtitle-id="track.id" @load="applySubtitles" @cuechange="renderSubtitles" @error="subtitleTrackFailed(track)" />
@@ -540,17 +630,10 @@ onBeforeUnmount(() => {
     </div></Transition>
     <Transition name="player-feedback"><div v-if="backArmed" class="player-back-hint" role="status" aria-live="polite">{{ t('Press Back again to close the player') }}</div></Transition>
     <div v-if="showSkeleton" class="player-skeleton" data-skeleton="player" aria-hidden="true"><div class="skeleton-block skeleton-video" /><div class="skeleton-player-controls"><div class="skeleton-block skeleton-timeline" /><div class="skeleton-player-actions"><span v-for="item in 3" :key="item" class="skeleton-block" /></div></div></div>
-    <div v-if="resume" class="modal-backdrop" data-resume-dialog data-focus-scope>
-      <section class="dialog" role="dialog" aria-modal="true" aria-labelledby="resume-heading">
-        <h2 id="resume-heading">{{ t('Continue watching?') }}</h2>
-        <p>{{ currentDetails.title }}</p><p class="muted">{{ t('You stopped at {time}', { time: formatTime(resume.position || 0) }) }}{{ episode ? ` · ${t('Season {season} · Episode {episode}', { season: episode.season, episode: episode.episode })}` : '' }}</p>
-        <div class="actions"><button class="primary" data-autofocus @click="loadStreams(resume.position || 0)">{{ t('Continue') }}</button><button @click="loadStreams(0)">{{ t('From the beginning') }}</button><button @click="close">{{ t('Close player') }}</button></div>
-      </section>
-    </div>
-    <div v-else-if="progressError" class="modal-backdrop" data-progress-error data-focus-scope>
+    <div v-if="progressError" class="modal-backdrop" data-progress-error data-focus-scope>
       <section class="dialog" role="dialog" aria-modal="true" aria-labelledby="progress-heading"><h2 id="progress-heading">{{ t('Watch position unavailable') }}</h2><p role="alert">{{ progressError }}</p><div class="actions"><button class="primary" @click="selectPlayback()">{{ t('Retry') }}</button><button @click="loadStreams(0)">{{ t('Start over') }}</button><button @click="close">{{ t('Close player') }}</button></div></section>
     </div>
-    <div v-if="!resume && !progressError" class="player-overlay" :class="{ 'controls-hidden': !showControls || settingsOpen }" :inert="!showControls || undefined">
+    <div v-if="!progressError" class="player-overlay" :class="{ 'controls-hidden': !showControls || settingsOpen }" :inert="!showControls || undefined">
       <header class="player-heading"><div><h2>{{ currentDetails.title }}</h2><p v-if="currentDetails.type === 'series'" class="player-episode">{{ t('Season {season} · Episode {episode}', { season: episode?.season ?? '', episode: episode?.episode ?? '' }) }}</p></div><div v-if="preferences.clock || endsAt" class="player-time"><ClockText v-if="preferences.clock" class="player-clock" /><small v-if="endsAt" class="player-ends">{{ t('Ends at {time}', { time: endsAt }) }}</small></div></header>
       <div v-if="error" class="player-error" role="alert"><h3>{{ errorKind }}</h3><p>{{ error }}</p><button ref="errorRetry" @click="loadStreams(position, selectionVersion, true)">{{ t('Load again') }}</button></div>
       <div v-if="countdown !== null" class="next-countdown" :data-seconds="countdown" role="status" :aria-label="t('Next episode in {n} seconds', { n: countdown })">
@@ -558,13 +641,15 @@ onBeforeUnmount(() => {
         <div class="next-countdown-copy"><button class="next-start player-icon-button" :aria-label="t('Watch now')" :data-player-tooltip="t('Watch now')" @click="next && selectPlayback(translator, next, true)"><AppIcon name="next" /></button><button data-cancel-next class="next-cancel player-icon-button" :aria-label="t('Cancel')" :data-player-tooltip="t('Cancel')" @click="cancelCountdown"><AppIcon name="close" /></button></div>
         <div class="countdown-clock"><svg data-countdown-ring viewBox="0 0 72 72" aria-hidden="true"><circle cx="36" cy="36" r="31" class="countdown-track" /><circle cx="36" cy="36" r="31" class="countdown-progress" pathLength="100" stroke-dasharray="100" :stroke-dashoffset="100 - countdown * 10" /></svg><strong>{{ countdown }}</strong></div>
       </div>
+      <button v-if="nextOffered" ref="nextButton" class="next-offer" @click="next && selectPlayback(translator, next)"><AppIcon name="next" />{{ t('Next episode') }}</button>
       <footer v-show="!showSkeleton" ref="controls" class="player-controls">
-        <div class="timeline"><span>{{ formatTime(position) }}</span><input ref="timeline" :aria-label="t('Video position')" :disabled="!ready" :style="{ '--played': `${duration ? Math.min(100, position / duration * 100) : 0}%` }" type="range" min="0" :max="duration || 1" step="1" :value="position" @input="scrub" /><span>{{ formatTime(duration) }}</span></div>
+        <div class="timeline"><span>{{ formatTime(position) }}</span><div class="timeline-track"><input ref="timeline" :aria-label="t('Video position')" :disabled="!ready" :style="{ '--played': `${duration ? Math.min(100, position / duration * 100) : 0}%` }" type="range" min="0" :max="duration || 1" step="1" :value="position" @input="scrub" @pointermove="previewPointer" @pointerleave="hidePreview" /><div v-if="preview" class="timeline-preview" :style="{ left: preview.left }" aria-hidden="true"><div v-if="preview.frame" class="timeline-frame" :style="preview.frame"><div :style="preview.image" /></div><span>{{ preview.time }}</span></div></div><span>{{ formatTime(duration) }}</span></div>
         <div ref="actions" class="control-row">
           <div class="actions episode-actions">
             <button v-if="previous && countdown === null" class="player-icon-button" :aria-label="t('Previous episode')" :data-player-tooltip="t('Previous episode')" @click="selectPlayback(translator, previous)"><AppIcon name="previous" /></button>
             <button class="player-icon-button player-toggle" :aria-label="t(paused ? 'Play' : 'Pause')" :data-player-tooltip="t(paused ? 'Play' : 'Pause')" @click="toggle"><AppIcon :name="paused ? 'play' : 'pause'" /></button>
             <button v-if="next && countdown === null" class="player-icon-button" :aria-label="t('Next episode')" :data-player-tooltip="t('Next episode')" @click="selectPlayback(translator, next)"><AppIcon name="next" /></button>
+            <button v-if="resumed" class="player-icon-button" :aria-label="t('From the beginning')" :data-player-tooltip="t('From the beginning')" @click="startOver"><AppIcon name="restart" /></button>
           </div>
           <div class="actions playback-actions">
             <TvSelect ref="qualityControl" class="player-control-select player-quality" :label="t('Quality')" :model-value="qualitySelection" :disabled="loading || !source" :data-player-tooltip="t('Quality')" :options="qualityOptions.map(quality => ({ value: quality, label: quality }))" @change="changeQuality(String($event))"><template #trigger><AppIcon name="quality" /></template></TvSelect>
@@ -613,7 +698,16 @@ onBeforeUnmount(() => {
 .player-action[aria-pressed=true],.player-icon-button[aria-pressed=true]{color:var(--accent)}
 .player-controls{padding:28px var(--player-edge) var(--player-edge);background:transparent}
 .timeline{display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:24px;align-items:center;margin-bottom:20px;color:var(--player-text);font-size:clamp(16px,1.05vw,20px)}
-.timeline input{appearance:none;-webkit-appearance:none;height:28px;min-height:28px;padding:0;background:transparent;cursor:pointer;border-radius:4px}
+.timeline-track{position:relative;display:flex}
+.timeline-preview{position:absolute;bottom:calc(100% + 14px);transform:translateX(-50%);z-index:2;text-align:center;pointer-events:none;font-variant-numeric:tabular-nums}
+.timeline-preview>span{display:inline-block;margin-top:8px;padding:4px 12px;border-radius:6px;background:rgba(15,18,22,.88)}
+.timeline-frame{width:272px;overflow:hidden;border-radius:8px;background:#171b20;box-shadow:0 0 0 2px rgba(243,244,242,.85),0 10px 30px rgba(0,0,0,.6)}
+.timeline-frame>div{transform-origin:0 0}
+.next-offer{position:absolute;right:var(--player-edge);bottom:calc(var(--player-edge) + 156px);display:flex;align-items:center;gap:14px;min-height:64px;padding:12px 26px;border:0;border-radius:12px;background:var(--player-text);color:#14171b;font-size:24px;font-weight:600}
+.next-offer :deep(.app-icon){width:28px;height:28px}
+.next-offer:hover{background:#fff}
+.next-offer:focus-visible{outline:3px solid var(--accent);outline-offset:4px;box-shadow:none}
+.timeline input{width:100%;appearance:none;-webkit-appearance:none;height:28px;min-height:28px;padding:0;background:transparent;cursor:pointer;border-radius:4px}
 .timeline input::-webkit-slider-runnable-track{height:3px;border-radius:2px;background:linear-gradient(to right,var(--accent) var(--played),rgba(235,239,241,.38) var(--played))}
 .timeline input::-webkit-slider-thumb{appearance:none;-webkit-appearance:none;width:14px;height:14px;margin-top:-5.5px;border-radius:50%;border:0;background:var(--accent)}
 .timeline input:focus-visible{outline:2px solid var(--accent);outline-offset:5px;box-shadow:none}

@@ -29,5 +29,5 @@ test('Continue keeps the chosen director cut and the voice picker checks exactly
   await expect(page.getByRole('option', { selected: true })).toHaveText(/реж\. версия/)
   await page.keyboard.press('Escape')
   await page.locator('[data-nav-id="detail-play"]').click()
-  await expect(page.getByRole('dialog', { name: 'Continue watching?' })).toContainText('00:42')
+  await expect.poll(() => page.locator('video').evaluate(v => (v as HTMLVideoElement).currentTime)).toBeGreaterThanOrEqual(42)
 })

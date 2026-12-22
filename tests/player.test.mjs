@@ -163,3 +163,22 @@ test('authoritative native seeked accepts keyframe rounding without getting stuc
   assert.equal(seek.position(), 40);
   assert.equal(seek.pending(), false);
 });
+
+test('the credits are the last 5% of a film or episode, at most three minutes', async () => {
+  const { nearEnd } = await import('../src/player.mjs');
+  const episode = 52 * 60 + 34;
+  assert.equal(nearEnd(episode - 120, episode), true);
+  assert.equal(nearEnd(episode - 160, episode), false);
+  assert.equal(nearEnd(7200 - 180, 7200), true);
+  assert.equal(nearEnd(7200 - 181, 7200), false);
+  for (const [position, duration] of [[0, 0], [10, 0], [0, 100], [10, NaN]]) assert.equal(nearEnd(position, duration), false);
+});
+
+test('a moment on the timeline shows the last picture that starts by then', async () => {
+  const { thumbnailAt } = await import('../src/player.mjs');
+  const items = [0, 20, 40].map(start => ({ start }));
+  assert.equal(thumbnailAt(items, 19.9).start, 0);
+  assert.equal(thumbnailAt(items, 20).start, 20);
+  assert.equal(thumbnailAt(items, 4000).start, 40);
+  assert.equal(thumbnailAt([], 5), null);
+});

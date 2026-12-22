@@ -1256,3 +1256,18 @@ test('new episodes leave out series that the site lists as Russian', async () =>
   assert.ok(all.some(item => item.id === '42'));
   assert.deepEqual(left, all.filter(item => item.id !== '42'));
 });
+
+test('timeline pictures come from the address the stream names, and from nowhere else', async () => {
+  const address = '/ajax/get_cdn_tiles/1/1803497/?t=1797948565';
+  const stream = { success: true, url: '[720p]https://cdn.example.org/video.mp4' };
+  assert.equal(parseStreams({ ...stream, thumbnails: address }).thumbnails, address);
+  for (const thumbnails of [undefined, false, '', 'https://elsewhere.example/ajax/get_cdn_tiles/1/2/', '//elsewhere.example/ajax/get_cdn_tiles/1/2/', '/ajax/get_cdn_tiles/1/2/?t=1&x=2']) assert.equal('thumbnails' in parseStreams({ ...stream, thumbnails }), false);
+  const list = ['WEBVTT', '', '00:00:00.000 --> 00:00:20.000', 'https://static.example.org/a.jpg#xywh=0,0,160,90', '', '01:02:20.000 --> 01:02:40.000', 'https://static.example.org/b.jpg#xywh=160,90,160,90', '', '01:02:40.000 --> 01:03:00.000', 'http://127.0.0.1/c.jpg#xywh=0,0,160,90', ''];
+  const { provider, calls } = setup([list.join('\n'), list.join('\r\n'), '<html><body>Not a list</body></html>']);
+  const items = [{ start: 0, url: 'https://static.example.org/a.jpg', x: 0, y: 0, width: 160, height: 90 }, { start: 3740, url: 'https://static.example.org/b.jpg', x: 160, y: 90, width: 160, height: 90 }];
+  assert.deepEqual(await provider.dispatch('thumbnails', { url: address }), { items });
+  assert.deepEqual(await provider.dispatch('thumbnails', { url: address }), { items });
+  assert.deepEqual(await provider.dispatch('thumbnails', { url: address }), { items: [] });
+  assert.deepEqual(calls.map(call => call.url), [address, address, address]);
+  for (const url of [undefined, '/favorites/', 'https://elsewhere.example' + address, address + '#x']) await assert.rejects(provider.dispatch('thumbnails', { url }), failCode('INVALID_INPUT'));
+});

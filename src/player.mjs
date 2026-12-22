@@ -78,6 +78,16 @@ function createSeekState(start = 0) {
     },
   };
 }
+// The site does not mark the credits, so they are taken to be the last 5% of a film or episode, at most 3 minutes.
+function nearEnd(position, duration) {
+  return position > 0 && duration > 0 && duration - position <= Math.min(180, duration * .05);
+}
+/** The picture for a moment on the timeline: the last one that starts by then. */
+function thumbnailAt(items, time) {
+  let found = null;
+  for (const item of items) if (item.start <= time && (!found || item.start >= found.start)) found = item;
+  return found;
+}
 function nextEpisode(episodes, season, episode) {
   const sorted = [...episodes].sort((a, b) => a.season - b.season || a.episode - b.episode);
   const index = sorted.findIndex(item => item.season === season && item.episode === episode);
@@ -132,4 +142,4 @@ function createProgressQueue(write, changed = () => {}) {
     clear() { waiting.clear(); blocked = false; notify(active ? 'pending' : 'idle'); }
   };
 }
-export { createSeekState, videoRectangle, qualityPreference, qualityOrder, findVariant, selectVariant, selectTranslator, seekPosition, nextEpisode, previousEpisode, createProgressQueue };
+export { createSeekState, videoRectangle, qualityPreference, qualityOrder, findVariant, selectVariant, selectTranslator, seekPosition, nearEnd, thumbnailAt, nextEpisode, previousEpisode, createProgressQueue };

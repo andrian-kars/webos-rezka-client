@@ -1,5 +1,6 @@
 import { expect, test, type Page } from '@playwright/test'
 import { chooseTvOption } from './tv-select'
+import { closePlayer } from './close-player'
 
 const backend = 'http://127.0.0.1:5174'
 test.beforeEach(async ({ page, request }) => {
@@ -28,11 +29,6 @@ async function openPaused(page: Page) {
   await expect.poll(() => media(page, video => video.readyState)).toBeGreaterThanOrEqual(2)
   await media(page, video => { video.pause(); video.currentTime = 30 })
   await expect(page.getByRole('slider', { name: 'Video position' })).toHaveValue('30')
-}
-async function closePlayer(page: Page) {
-  await page.locator('.player-stage').focus()
-  await page.keyboard.press('Escape'); await page.keyboard.press('Escape')
-  await expect(page.locator('video')).toHaveCount(0)
 }
 
 test('the remote changes speed, which lasts through the next episode but not the next viewing', async ({ page }) => {

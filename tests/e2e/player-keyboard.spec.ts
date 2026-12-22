@@ -1,4 +1,5 @@
 import { test, expect, type Page } from '@playwright/test'
+import { closePlayer } from './close-player'
 
 async function openPausedPlayer(page: Page, selectedEpisode = 1) {
   await page.route('**/api/rpc', async route => {
@@ -23,18 +24,22 @@ async function openPausedPlayer(page: Page, selectedEpisode = 1) {
 }
 test.beforeEach(async ({ request }) => { await request.post('http://127.0.0.1:5174/api/test/reset') })
 
-test('Back needs two distinct presses to leave active playback', async ({ page }) => {
+test('Back clears the bar, then needs two distinct presses to leave playback', async ({ page }) => {
   await openPausedPlayer(page)
   await page.locator('.player-stage').focus()
   await page.evaluate(() => {
     const event = () => document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }))
     event(); event()
   })
-  await expect(page.locator('video')).toHaveCount(1)
-  await expect(page.locator('.player-back-hint')).toContainText('Press Back again')
+  await expect(page.locator('.player-overlay')).toHaveClass(/controls-hidden/)
+  await expect(page.locator('.player-back-hint')).toHaveCount(0)
   await page.evaluate(() => document.dispatchEvent(new KeyboardEvent('keyup', { key: 'Escape', bubbles: true })))
+  await page.keyboard.press('Escape')
+  await expect(page.locator('.player-back-hint')).toContainText('Press Back again')
+  await expect(page.locator('.player-overlay')).toHaveClass(/controls-hidden/)
   await page.keyboard.press('ArrowDown')
   await expect(page.locator('.player-back-hint')).toHaveCount(0)
+  await page.keyboard.press('Escape')
   await page.keyboard.press('Escape')
   await expect(page.locator('video')).toHaveCount(1)
   await page.keyboard.press('Escape')
@@ -62,7 +67,7 @@ test('horizontal seek focuses timeline then play/pause; two Down presses hide co
   await expect.poll(() => page.locator('video').evaluate(v => (v as HTMLVideoElement).paused)).toBe(false)
   await expect(page.getByRole('button', { name: 'Pause', exact: true })).toBeFocused()
   await expect(page.locator('video')).toBeVisible()
-  await page.keyboard.press('Escape'); await page.keyboard.press('Escape'); await expect(page.locator('video')).toHaveCount(0)
+  await closePlayer(page); await expect(page.locator('video')).toHaveCount(0)
 })
 
 test('action-row arrows navigate icons without seeking and timeline vertical arrows keep time', async ({ page }) => {
@@ -122,7 +127,7 @@ test('previous and next episode actions are ordered left of playback settings', 
   await page.getByRole('button', { name: 'Next episode', exact: true }).click()
   await expect(page.locator('.player-heading')).toContainText('Episode 2')
   await expect.poll(() => page.locator('video').evaluate(v => (v as HTMLVideoElement).readyState)).toBeGreaterThanOrEqual(2)
-  await page.locator('.player-stage').focus(); await page.keyboard.press('Escape'); await page.keyboard.press('Escape')
+  await page.locator('.player-stage').focus(); await closePlayer(page)
   await expect(page.locator('[data-nav-id="episode-1-2"]')).toHaveAttribute('aria-pressed', 'true')
 })
 
