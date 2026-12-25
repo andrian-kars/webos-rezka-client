@@ -12,7 +12,7 @@ export interface FranchisePart extends Content { order: number; current?: boolea
 export interface Ranking { name: string; place?: number; url?: string }
 export interface FilmographyGroup { role: string; summary?: string; items: Content[] }
 export interface PersonDetails { id: string; name: string; originalName?: string; url: string; photo?: string; facts?: { label: string; value: string }[]; careers: FilmographyGroup[] }
-export interface Details extends Content { description: string; translators: Translator[]; episodes: Episode[]; year?: string; genres?: string[]; duration?: string; releaseDate?: string; countries?: string[]; ageRating?: string; ratings?: Rating[]; selectedTranslatorId?: string; directors?: PersonSummary[]; actors?: PersonSummary[]; schedule?: ScheduleEpisode[]; franchiseTitle?: string; parts?: FranchisePart[]; rankings?: Ranking[]; trailerAvailable?: boolean; comments?: number }
+export interface Details extends Content { favs?: string; description: string; translators: Translator[]; episodes: Episode[]; year?: string; genres?: string[]; duration?: string; releaseDate?: string; countries?: string[]; ageRating?: string; ratings?: Rating[]; selectedTranslatorId?: string; directors?: PersonSummary[]; actors?: PersonSummary[]; schedule?: ScheduleEpisode[]; franchiseTitle?: string; parts?: FranchisePart[]; rankings?: Ranking[]; trailerAvailable?: boolean; comments?: number }
 export interface Comment { id: string; author: string; date?: string; likes?: number; level: number; text: { text: string; spoiler?: true }[] }
 export interface StreamVariant { id: string; label: string; url: string; height?: number; mime?: string; hdr?: string; audio?: string }
 export interface Subtitle { id: string; label: string; language?: string; url: string; format?: string }
@@ -22,7 +22,7 @@ export interface EpisodeUpdate extends Content { date: string; season: number; e
 export interface BookmarkList { id: string; name: string; count?: number }
 export interface Progress { id: string; url?: string; translatorId?: string; providerTranslatorId?: string; season?: number; episode?: number; position: number | null; duration?: number; completed: boolean; updatedAt?: string; saveId?: string; positionSource?: 'local' | 'unavailable' }
 export interface ContinueItem extends Content { progress: Progress }
-export interface SaveProgress extends Omit<Progress, 'position'> { position: number; duration: number; localOnly?: boolean }
+export interface SaveProgress extends Omit<Progress, 'position'> { position: number; duration: number; localOnly?: boolean; retry?: boolean }
 export interface ServiceFailure { code: string; message: string; retryable: boolean }
 export interface Preferences { quality: string; translatorId: string; subtitleId: string; autoNext: boolean; seekStep: number; subtitleSize: 'small' | 'normal' | 'large' | 'largest'; subtitlePosition: 'low' | 'middle' | 'high'; cards: number; clock: boolean; backdrop: boolean; checkUpdates: boolean; translate: boolean }
 
@@ -40,7 +40,7 @@ export interface Methods {
   person: { params: { url: string }; result: PersonDetails }
   trailer: { params: { id: string; url: string }; result: { url: string } }
   comments: { params: { id: string; url: string; page?: number }; result: Page<Comment> }
-  streams: { params: { id: string; url: string; translatorId: string; season?: number; episode?: number }; result: PlaybackSource }
+  streams: { params: { id: string; url: string; translatorId: string; season?: number; episode?: number; favs?: string }; result: PlaybackSource }
   thumbnails: { params: { url: string }; result: { items: Thumbnail[] } }
   subtitle: { params: { url: string }; result: { text: string } }
   newEpisodes: { params: Record<string, never>; result: { items: EpisodeUpdate[]; partial?: boolean } }

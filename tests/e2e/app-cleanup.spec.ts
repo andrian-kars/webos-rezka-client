@@ -1,5 +1,6 @@
 import { test, expect } from '@playwright/test'
 import { closePlayer } from './close-player'
+import { later } from './later'
 test.beforeEach(async ({ request }) => { await request.post('http://127.0.0.1:5174/api/test/reset') })
 
 test('cold guest startup is not a login gate', async ({ page }) => {
@@ -40,6 +41,10 @@ test('profile shows the real username and has automatic account refresh without 
   await page.locator('[data-nav-id="nav-home"]').click()
   await expect(page.locator('.section-heading h2')).toHaveText(['Continue watching', 'My bookmarks', 'New', 'Popular', 'Watching now', 'Coming soon'])
   const before = statusReads
+  await page.locator('[data-nav-id="nav-profile"]').click()
+  await expect(page.getByRole('heading', { name: 'Локальный тест', exact: true })).toBeVisible()
+  expect(statusReads).toBe(before)
+  await page.locator('[data-nav-id="nav-home"]').click(); await later(page, 11)
   await page.locator('[data-nav-id="nav-profile"]').click()
   await expect(page.getByRole('heading', { name: 'Локальный тест', exact: true })).toBeVisible()
   await expect.poll(() => statusReads).toBeGreaterThan(before)
@@ -132,7 +137,7 @@ test('an expired account clears private shelves and pending responses before ret
   await expect(page.getByRole('button', { name: 'Sign out of your account', exact: true })).toBeVisible()
   await page.locator('[data-nav-id="nav-home"]').click()
   await expect(page.locator('[data-nav-id="continue-100"]')).toBeVisible()
-  delay = true
+  delay = true; await later(page, 11)
   await page.evaluate(() => document.dispatchEvent(new Event('visibilitychange')))
   await pending
   await request.post('http://127.0.0.1:5174/api/rpc', { data: { method: 'logout', params: {} } })

@@ -142,6 +142,7 @@ function markWatched() {
   const item = episode.value;
   if (!props.watchedSupported || !item || watchedSent === `${item.season}:${item.episode}`) return;
   watchedSent = `${item.season}:${item.episode}`;
+  if (currentDetails.value.episodes.find(other => other.season === item.season && other.episode === item.episode)?.watched) return;
   emit('watched', { url: currentDetails.value.url, season: item.season, episode: item.episode, watched: true });
 }
 // The timeline shows the picture at the pointer, or at the place the arrows seek to.
@@ -222,10 +223,11 @@ function reveal() {
     }
   }, 5000);
 }
-// The browser repeats the last position when the page changes under a resting pointer, and a Magic Remote trembles in the hand.
-let pointerX = NaN, pointerY = NaN, pointerQuietUntil = 0;
+// Moving the pointer never brings the bar up, only a click or a key does. It keeps a bar that is up from hiding, except for
+// the trembling of a Magic Remote in the hand.
+let pointerX = NaN, pointerY = NaN;
 function pointerMoved(event: PointerEvent) {
-  if (performance.now() < pointerQuietUntil || Math.abs(event.clientX - pointerX) + Math.abs(event.clientY - pointerY) < 4) return;
+  if (!showControls.value || Math.abs(event.clientX - pointerX) + Math.abs(event.clientY - pointerY) < 4) return;
   pointerX = event.clientX; pointerY = event.clientY;
   reveal();
 }
@@ -281,7 +283,7 @@ async function loadStreams(start: number, version = selectionVersion, fresh = fa
   try {
     const prepared = !fresh && !preparedUsed && props.preparedSource?.translatorId === translator.value && props.preparedSource.season === episode.value?.season && props.preparedSource.episode === episode.value?.episode ? props.preparedSource : undefined;
     preparedUsed = true;
-    const result = prepared || await api.call('streams', { id: currentDetails.value.id, url: currentDetails.value.url, translatorId: translator.value, season: episode.value?.season, episode: episode.value?.episode }, { signal: controller?.signal });
+    const result = prepared || await api.call('streams', { id: currentDetails.value.id, url: currentDetails.value.url, favs: currentDetails.value.favs, translatorId: translator.value, season: episode.value?.season, episode: episode.value?.episode }, { signal: controller?.signal });
     if (version !== selectionVersion || request !== streamsRequest || leaving) return;
     if (fresh) resetSubtitle(true);
     source.value = result;
@@ -408,7 +410,7 @@ async function requestSubtitle(selected: Subtitle, signal: AbortSignal) {
   catch (failure) {
     if (!(failure instanceof ApiError) || failure.code !== 'BLOCKED_URL') throw failure;
     // The TV stops the idle service, which then no longer knows the subtitles it offered, so it lists them again.
-    const fresh = await api.call('streams', { id: currentDetails.value.id, url: currentDetails.value.url, translatorId: translator.value, season: episode.value?.season, episode: episode.value?.episode }, { signal });
+    const fresh = await api.call('streams', { id: currentDetails.value.id, url: currentDetails.value.url, favs: currentDetails.value.favs, translatorId: translator.value, season: episode.value?.season, episode: episode.value?.episode }, { signal });
     const renewed = fresh.subtitles.find(item => item.id === selected.id);
     if (!renewed) throw failure;
     return api.call('subtitle', { url: renewed.url }, { signal });
@@ -516,7 +518,7 @@ function requestBack() {
   if (progressError.value || error.value) { close(); return; }
   if (backArmed.value) { close(); return; }
   // The first press only clears the picture. There is none to clear before the video starts or after it ends.
-  if (showControls.value && frameReady.value && !video.value?.ended) { pointerQuietUntil = performance.now() + 800; void focusZone('hidden'); return; }
+  if (showControls.value && frameReady.value && !video.value?.ended) { void focusZone('hidden'); return; }
   backArmed.value = true;
   if (backTimer) clearTimeout(backTimer);
   backTimer = setTimeout(disarmBack, 2000);

@@ -30,6 +30,8 @@ class RezkaTransport {
     this.minGapMs = minGapMs;
     this.nextRequestAt = 0;
     this.generation = 0;
+    // Set once the site has blocked access, so that requests still waiting for their turn are not sent.
+    this.stopped = false;
     this.jar = new CookieJar();
     this.setMirror(mirror);
     if (sessionFile) {
@@ -132,6 +134,7 @@ class RezkaTransport {
   }
 
   _check(context) {
+    if (this.stopped) throw failure('ACCESS_DENIED', 'The site has blocked access.');
     if (context.signal && context.signal.aborted) throw failure('ABORTED', 'Request cancelled.');
     if (context.generation !== this.generation) throw failure('SESSION_CHANGED', 'The account or mirror changed. Retry the request.', true);
     if (Date.now() >= context.deadline) throw failure('TIMEOUT', 'The mirror did not respond in time. Please retry.', true);

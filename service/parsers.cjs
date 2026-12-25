@@ -11,9 +11,10 @@ function document(html) {
   if (typeof html !== 'string' || !html.trim() || html.length > 8 * 1024 * 1024) throw fail('UNSUPPORTED_PROTOCOL', 'The server returned an empty or unknown response.');
   if (/anubis[_-]challenge|id=["']anubis_|cf-chl-|cf-browser-verification|<title>\s*(?:Just a moment|Making sure you.re not a bot)|Checking your browser/i.test(html)) throw fail('CHALLENGE_REQUIRED', 'The server requires an access check. Try again or change the mirror.', true);
   // The site's own block page, which it also sends with status 200.
-  if (/<title>\s*Ошибка доступа/i.test(html)) throw fail('ACCESS_DENIED', 'HDRezka has blocked access for this account or connection. Open the site in a browser to see the reason.');
+  if (/<title>\s*Ошибка доступа/i.test(html)) throw accessDenied();
   return parse(html);
 }
+function accessDenied() { return fail('ACCESS_DENIED', 'HDRezka has blocked access for this account or connection. Open the site in a browser to see the reason.'); }
 // A short description of an unexpected page: its title or first words, plus the path without its query.
 function pageSummary(html, url) {
   let path = '';
@@ -571,7 +572,7 @@ function parseContinue(html, mirror) {
     return { id, url, title: clean(link), poster: mediaUrl(attr(link, 'data-cover_url'), mirror), meta: meta || undefined, type, ...(status ? { status } : {}), progress: { id, url, position: null, completed: node.classList.contains('watched-row'), ...(selection ? { translatorId: selection[1], season: Number(selection[2]), episode: Number(selection[3]) } : episode ? { season: Number(episode[1]), episode: Number(episode[2]) } : {}), ...(numeric(saveId) ? { saveId } : {}) } };
   });
 }
-module.exports = { fail, document, pageSummary, siteDocument, isSignInPage, contentUrl, personUrl, parseAccount, parseAccountName, isRussian, parsePage, parseCollections, parseSuggestions, parseNewEpisodes, parseDetails, parsePerson, parseTrailer, parseEpisodes, parseWatched, applyWatched, translatorSelection, parseStreams, THUMBNAILS, parseThumbnails, subtitleText, parseBookmarkLists, parseComments, parseContinue };
+module.exports = { fail, accessDenied, document, pageSummary, siteDocument, isSignInPage, contentUrl, personUrl, parseAccount, parseAccountName, isRussian, parsePage, parseCollections, parseSuggestions, parseNewEpisodes, parseDetails, parsePerson, parseTrailer, parseEpisodes, parseWatched, applyWatched, translatorSelection, parseStreams, THUMBNAILS, parseThumbnails, subtitleText, parseBookmarkLists, parseComments, parseContinue };
 
 /*
 MIT License — ndenissov/HDRezka

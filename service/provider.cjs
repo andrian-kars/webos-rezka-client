@@ -6,6 +6,13 @@ const { BlockList, isIP } = require('node:net');
 const { createProgressStore } = require('./progress.cjs');
 const MAX_PAGES = 100;
 const MAX_UPDATES = 1000;
+// The player saves every few seconds. The site hears of an episode once, then again only after these times.
+const CONFIRMED_FOR = 60 * 60 * 1000;
+const FAILED_FOR = 10 * 60 * 1000;
+// Opening the app, Home or Bookmarks needs the same page for two things at once.
+const REUSE_FOR = 30 * 1000;
+// A list longer than this is not read to its end just to add one title.
+const MEMBERSHIP_PAGES = 5;
 const blockedAddresses = { ipv4: new BlockList(), ipv6: new BlockList() };
 const globalIPv6 = new BlockList();
 globalIPv6.addSubnet('2000::',3,'ipv6');
@@ -94,13 +101,34 @@ async function fetchSubtitle(address, lookup) {
     url = next;
   }
 }
-function createProvider({ transport, progressFile, progress, lookup = dnsLookup }) {
+function createProvider({ transport, progressFile, progress, memory, lookup = dnsLookup }) {
   let mutation = Promise.resolve();
   const subtitleURLs = new Set();
   let sessionEpoch = 0;
   let verifiedAccount = null;
   let verifiedContext = null;
   let confirmedEpisode = null;
+  let failedSync = null;
+  // Once the site shows its block page nothing more is sent, until the user connects, signs in or signs out.
+  let denied = transport.stopped = false;
+  let remembered = '';
+  // The TV stops the service between two saves. Without this, each save would confirm the account and the episode again.
+  function remember() {
+    if (!memory) return;
+    const text = JSON.stringify({ version: 1, mirror: transport.mirror, account: verifiedAccount, confirmedEpisode, failedSync, denied });
+    if (text !== remembered) { remembered = text; memory.save(text); }
+  }
+  /** Takes back what a stopped service knew. Call it after the session it belongs to is restored. */
+  function restore(text) {
+    try {
+      const data = JSON.parse(text);
+      if (data.version !== 1 || data.mirror !== transport.mirror) return;
+      denied = transport.stopped = data.denied === true;
+      if (!data.account || !/^\d{1,16}$/.test(data.account.id) || typeof data.account.name !== 'string') return;
+      verifiedAccount = data.account; verifiedContext = sessionContext();
+      confirmedEpisode = data.confirmedEpisode || null; failedSync = data.failedSync || null;
+    } catch { /* Everything is confirmed with the site again. */ }
+  }
   const localProgress = progress || (progressFile ? createProgressStore(progressFile) : null);
   // Russian and Soviet titles seen so far, because some lists do not give the country.
   const hidden = new Set();
@@ -113,7 +141,7 @@ function createProvider({ transport, progressFile, progress, lookup = dnsLookup 
     if (typeof value !== 'string' || value.trim().length < 1 || value.length > 200) throw p.fail('INVALID_INPUT', 'Enter a search of up to 200 characters.');
     return value.trim();
   }
-  const invalidateSession = () => { sessionEpoch++; subtitleURLs.clear(); verifiedAccount = null; verifiedContext = null; confirmedEpisode = null; };
+  const invalidateSession = () => { sessionEpoch++; subtitleURLs.clear(); verifiedAccount = null; verifiedContext = null; confirmedEpisode = null; failedSync = null; remember(); };
   const sessionContext = () => ({ epoch: sessionEpoch, generation: transport.generation, mirror: transport.mirror });
   const isCurrentSession = context => context && context.epoch === sessionEpoch && context.generation === transport.generation && context.mirror === transport.mirror;
   function checkSession(context) {
@@ -122,11 +150,18 @@ function createProvider({ transport, progressFile, progress, lookup = dnsLookup 
   async function exchange(path, options, canonicalContext) {
     const context = canonicalContext || sessionContext();
     checkSession(context);
-    const response = await transport.request(path, options);
+    if (denied) throw p.accessDenied();
+    let response;
+    try { response = await transport.request(path, options); }
+    catch (error) { throw denied ? p.accessDenied() : error; }
     checkSession(context);
+    if (response.status === 429) deny();
     // Validate challenge bodies before status, including HTML interstitials returned with HTTP 200.
     // A blank error page, as the site sends when it is down, is reported by its status.
-    if (response.body.trim() || response.status >= 200 && response.status < 300) p.document(response.body);
+    if (response.body.trim() || response.status >= 200 && response.status < 300) {
+      try { p.document(response.body); }
+      catch (error) { if (error.code === 'ACCESS_DENIED') deny(); throw error; }
+    }
     if (response.status === 401) throw p.fail('AUTH_REQUIRED', 'You need to sign in to your account.');
     if (response.status < 200 || response.status >= 300) throw Object.assign(p.fail('HTTP_ERROR', `The server returned HTTP ${response.status}.`, response.status >= 500 || response.status === 429), { status: response.status });
     const signInPage = response.body.trim() !== '' && p.isSignInPage(response.body);
@@ -148,7 +183,18 @@ function createProvider({ transport, progressFile, progress, lookup = dnsLookup 
     }
     return response;
   }
-  const request = async (path, options, canonicalContext) => (await exchange(path, options, canonicalContext)).body;
+  function deny() { denied = transport.stopped = true; remember(); }
+  const recentPages = new Map();
+  const request = async (path, options, canonicalContext) => {
+    const { body } = await exchange(path, options, canonicalContext);
+    if (!options && ['/', '/favorites/'].includes(path) && !p.isSignInPage(body)) recentPages.set(path, { body, at: Date.now(), context: sessionContext() });
+    return body;
+  };
+  /** The page as it was a moment ago, or a new one. Never for checking a change. */
+  function recentPage(path) {
+    const kept = recentPages.get(path), age = kept ? Date.now() - kept.at : -1;
+    return !denied && age >= 0 && age < REUSE_FOR && isCurrentSession(kept.context) ? kept.body : request(path);
+  }
   // Sends the same fields as the site's own sign-in form, which also trims the password.
   async function signIn(username, password) {
     const response = await exchange('/ajax/login/', { method: 'POST', form: { login_name: username.trim(), login_password: password.trim(), login_not_save: '0', login: 'submit' }, headers: { 'X-Requested-With': 'XMLHttpRequest', Referer: transport.mirror + '/', Accept: 'application/json, text/javascript, */*; q=0.01' } });
@@ -168,10 +214,11 @@ function createProvider({ transport, progressFile, progress, lookup = dnsLookup 
     const html = await request(new URL(url).pathname);
     checkSession(context);
     const details = p.parseDetails(html, url, transport.mirror);
-    opened = { context, at: Date.now(), details, favs: p.document(html).querySelector('#ctrl_favs')?.getAttribute('value') || '' };
-    return { ...opened, html };
+    opened = { context, at: Date.now(), html, details, favs: p.document(html).querySelector('#ctrl_favs')?.getAttribute('value') || '' };
+    return { ...opened };
   }
   async function json(path, form, referer = transport.mirror + '/') {
+    recentPages.clear();
     const body = await request(path, { method: 'POST', form, headers: { 'X-Requested-With': 'XMLHttpRequest', Referer: referer } });
     let data;
     try { data = JSON.parse(body); } catch { throw p.fail('UNSUPPORTED_PROTOCOL', 'A JSON response was expected from the server.'); }
@@ -185,10 +232,11 @@ function createProvider({ transport, progressFile, progress, lookup = dnsLookup 
     if (account && account.id === verifiedAccount?.id && account.name === 'HDRezka user') account.name = verifiedAccount.name;
     verifiedAccount = account;
     verifiedContext = account ? sessionContext() : null;
+    remember();
     return account;
   }
-  async function authenticated(path) {
-    const html = await request(path);
+  async function authenticated(path, reuse = false) {
+    const html = await (reuse ? recentPage(path) : request(path));
     if (!rememberAccount(html)) throw p.fail('AUTH_REQUIRED', 'You need to sign in to your account.');
     return html;
   }
@@ -205,6 +253,7 @@ function createProvider({ transport, progressFile, progress, lookup = dnsLookup 
         const name = p.parseAccountName(html, state.account.id, transport.mirror);
         verifiedAccount.name = name;
         state.account.name = name;
+        remember();
       } catch (error) {
         if (error.code === 'AUTH_REQUIRED') throw error;
         checkSession(context);
@@ -214,9 +263,9 @@ function createProvider({ transport, progressFile, progress, lookup = dnsLookup 
     return state;
   }
   function listingPath(base, page) { return page > 1 ? `${base}page/${page}/` : base; }
-  async function bookmarks(listId, page = 1) {
+  async function bookmarks(listId, page = 1, reuse = false) {
     const base = listId === undefined ? '/favorites/' : `/favorites/${id(listId)}/`;
-    return p.parsePage(await authenticated(listingPath(base, pageNumber(page))), transport.mirror, page);
+    return p.parsePage(await authenticated(listingPath(base, pageNumber(page)), reuse), transport.mirror, page);
   }
   function listName(value) {
     const name = typeof value === 'string' ? value.replace(/\s+/g, ' ').trim() : '';
@@ -251,18 +300,17 @@ function createProvider({ transport, progressFile, progress, lookup = dnsLookup 
     const pending = mutation.then(change); mutation = pending.catch(() => {}); return pending;
   }
   async function membership(listId, postId, context) {
-    for (let page = 1; page <= MAX_PAGES; page++) {
+    for (let page = 1; page <= MEMBERSHIP_PAGES; page++) {
       checkSession(context);
       const result = await bookmarks(listId, page);
       checkSession(context);
       if (result.items.some(item => item.id === postId)) return true;
       if (!result.hasMore) return false;
     }
-    throw p.fail('UNSUPPORTED_PROTOCOL', 'The list is too large to check the bookmark safely.');
   }
   async function recent() {
     const items = p.parseContinue(await authenticated('/continue/'), transport.mirror);
-    if (confirmedEpisode && !items.some(item => sameEpisode(item.progress, confirmedEpisode)) && !(confirmedEpisode.completed && !items.some(item => item.id === confirmedEpisode.id))) confirmedEpisode = null;
+    if (confirmedEpisode && !items.some(item => sameEpisode(item.progress, confirmedEpisode)) && !(confirmedEpisode.completed && !items.some(item => item.id === confirmedEpisode.id))) { confirmedEpisode = null; remember(); }
     return items;
   }
   function storedPosition(selection) {
@@ -279,6 +327,7 @@ function createProvider({ transport, progressFile, progress, lookup = dnsLookup 
   }
   async function dispatch(method, params = {}) {
     if (!params || typeof params !== 'object' || Array.isArray(params)) throw p.fail('INVALID_INPUT', 'Invalid parameters.');
+    if (['status', 'configure', 'login', 'logout'].includes(method)) { denied = transport.stopped = false; remember(); }
     switch (method) {
       case 'status': return status();
       case 'configure': {
@@ -336,7 +385,7 @@ function createProvider({ transport, progressFile, progress, lookup = dnsLookup 
         const base = collection ? `/collections/${collection}/` : category ? `/${[category, best && 'best', genre, year].filter(Boolean).join('/')}/` : '/';
         const path = listingPath(base, page) + (params.sort && params.sort !== 'new' && !best ? `?filter=${params.sort}` : '');
         let html;
-        try { html = await request(path); }
+        try { html = await (path === '/' ? recentPage(path) : request(path)); }
         catch (error) {
           // The site lists collections of films that are not out yet, but has no page for them.
           if (collection && error.status === 404) return { items: [], page, hasMore: false };
@@ -362,8 +411,8 @@ function createProvider({ transport, progressFile, progress, lookup = dnsLookup 
       }
       case 'details': {
         const url = p.contentUrl(params.url, transport.mirror);
-        const { html, details: page } = await titlePage(url);
-        const details = { ...page };
+        const { html, details: page, favs } = await titlePage(url, true);
+        const details = { ...page, favs };
         if (params.translatorId !== undefined) {
           const selection = p.translatorSelection(params.translatorId);
           if (!details.translators.some(item => item.id === params.translatorId)) throw p.fail('INVALID_INPUT', 'This voiceover is not available.');
@@ -405,11 +454,12 @@ function createProvider({ transport, progressFile, progress, lookup = dnsLookup 
         const postId = id(params.id); const translatorId = params.translatorId;
         const selection = p.translatorSelection(translatorId);
         const url = p.contentUrl(params.url, transport.mirror);
+        if (params.favs !== undefined && (typeof params.favs !== 'string' || params.favs.length > 200 || new URL(url).pathname.match(/\/(\d+)-[^/]+\.html$/)[1] !== postId)) throw p.fail('INVALID_INPUT', 'The film or voiceover does not match the page.');
         const load = async page => {
-          const { details } = page;
-          if (details.id !== postId || !details.translators.some(item => item.id === translatorId)) throw p.fail('INVALID_INPUT', 'The film or voiceover does not match the page.');
+          if (page.details && (page.details.id !== postId || !page.details.translators.some(item => item.id === translatorId))) throw p.fail('INVALID_INPUT', 'The film or voiceover does not match the page.');
+          const series = page.details ? page.details.type === 'series' : params.season !== undefined;
           let form;
-          if (details.type === 'series') {
+          if (series) {
             if (!Number.isInteger(params.season) || params.season < 1 || !Number.isInteger(params.episode) || params.episode < 0 || params.season > 10000 || params.episode > 10000) throw p.fail('INVALID_INPUT', 'Choose a season and an episode.');
             form = { action: 'get_stream', id: postId, translator_id: selection.providerId, season: String(params.season), episode: String(params.episode) };
           } else form = { action: 'get_movie', id: postId, translator_id: selection.providerId, ...selection.flags };
@@ -417,9 +467,10 @@ function createProvider({ transport, progressFile, progress, lookup = dnsLookup 
           const parsed = p.parseStreams(await json('/ajax/get_cdn_series/', form));
           checkSession(context);
           parsed.subtitles.forEach(track => subtitleURLs.add(track.url));
-          return { ...parsed, translatorId, ...(details.type === 'series' ? { season: params.season, episode: params.episode } : {}) };
+          return { ...parsed, translatorId, ...(series ? { season: params.season, episode: params.episode } : {}) };
         };
-        const page = await titlePage(url, true);
+        // The app has the page open and knows what it said, as on the site itself, so it is not loaded again.
+        const page = params.favs !== undefined ? { favs: params.favs, reused: true } : await titlePage(url, true);
         try { return await load(page); }
         catch (error) {
           // The page may have changed since it was opened, so once more with a new copy.
@@ -440,7 +491,7 @@ function createProvider({ transport, progressFile, progress, lookup = dnsLookup 
         return { text };
       }
       case 'newEpisodes': {
-        const html = await request('/');
+        const html = await recentPage('/');
         const items = p.parseNewEpisodes(html, transport.mirror);
         if (!items.length) return { items };
         const account = rememberAccount(html);
@@ -455,7 +506,7 @@ function createProvider({ transport, progressFile, progress, lookup = dnsLookup 
         let more = true;
         for (let page = 1; more && page <= 3; page++) {
           checkSession(context);
-          const result = await bookmarks(undefined, page);
+          const result = await bookmarks(undefined, page, page === 1);
           result.items.forEach(item => mine.add(item.id));
           more = result.hasMore;
         }
@@ -483,8 +534,8 @@ function createProvider({ transport, progressFile, progress, lookup = dnsLookup 
           if (existingList(lists, listId).name !== params.name) throw p.fail('SYNC_FAILED', 'This list has changed. Refresh the lists before trying again.');
         }, (before, after) => after.some(item => item.id === listId) ? undefined : listId);
       }
-      case 'bookmarkLists': return p.parseBookmarkLists(await authenticated('/favorites/'));
-      case 'bookmarks': return bookmarks(params.listId, params.page);
+      case 'bookmarkLists': return p.parseBookmarkLists(await authenticated('/favorites/', true));
+      case 'bookmarks': return bookmarks(params.listId, params.page, params.listId === undefined && (params.page || 1) === 1);
       case 'setBookmark': {
         const postId = id(params.id); const listId = id(params.listId);
         if (typeof params.added !== 'boolean') throw p.fail('INVALID_INPUT', 'Invalid bookmark state.');
@@ -495,6 +546,7 @@ function createProvider({ transport, progressFile, progress, lookup = dnsLookup 
           const present = await membership(listId, postId, context);
           checkSession(context);
           if (present === added) return { success: true };
+          if (present === undefined && !added) throw p.fail('UNSUPPORTED_PROTOCOL', 'The list is too large to check the bookmark safely.');
           await json('/ajax/favorites/', { post_id: postId, cat_id: listId, action: 'add_post' });
           checkSession(context);
           if (await membership(listId, postId, context) !== added) throw p.fail('SYNC_FAILED', 'The server did not confirm the bookmark change. Refresh the list before trying again.');
@@ -525,9 +577,8 @@ function createProvider({ transport, progressFile, progress, lookup = dnsLookup 
           if (before.watched === watched) return { success: true };
           await json('/engine/ajax/schedule_watched.php', { id: before.watchId });
           checkSession(context);
-          const after = await readState();
-          checkSession(context);
-          if (after.watchId !== before.watchId || after.watched !== watched) throw p.fail('SYNC_FAILED', 'The server did not confirm the episode mark. Refresh the page before trying again.');
+          // The kept page still has the old mark. The site's own page trusts this reply too.
+          if (opened?.details.url === url) opened = null;
           return { success: true };
         };
         const pending = mutation.then(change); mutation = pending.catch(() => {}); return pending;
@@ -541,6 +592,8 @@ function createProvider({ transport, progressFile, progress, lookup = dnsLookup 
         if (new URL(url).pathname.match(/\/(\d+)-[^/]+\.html$/)[1] !== postId || !validEpisode(params.season, params.episode)) throw p.fail('INVALID_INPUT', 'Invalid film or episode.');
         const requestedTranslatorId = params.translatorId === undefined ? undefined : p.translatorSelection(params.translatorId).providerId;
         const context = sessionContext();
+        // The site has no exact positions, so for a chosen voiceover it can add nothing to what is stored here.
+        if (verifiedAccount && params.translatorId !== undefined) return { id: postId, translatorId: params.translatorId, ...(params.season === undefined ? {} : { season: params.season, episode: params.episode }), position: null, completed: false, positionSource: 'unavailable', ...storedPosition(params), url };
         let items;
         try { items = await recent(); }
         catch (error) {
@@ -559,7 +612,7 @@ function createProvider({ transport, progressFile, progress, lookup = dnsLookup 
         return match ? { ...match.progress, positionSource: 'unavailable' } : null;
       }
       case 'saveProgress': {
-        if (params.localOnly !== undefined && typeof params.localOnly !== 'boolean') throw p.fail('INVALID_INPUT', 'Invalid position saving mode.');
+        if ([params.localOnly, params.retry].some(value => value !== undefined && typeof value !== 'boolean')) throw p.fail('INVALID_INPUT', 'Invalid position saving mode.');
         if (!localProgress) throw p.fail('UNSUPPORTED_PROTOCOL', 'Local position storage is not configured.');
         const postId = id(params.id); const translatorId = params.translatorId;
         const selection = p.translatorSelection(translatorId);
@@ -577,16 +630,19 @@ function createProvider({ transport, progressFile, progress, lookup = dnsLookup 
         const selectionKey = [owner, postId, translatorId, season || 0, episode || 0, completed].join(':');
         const result = { success: true, progress, localSaved: true };
         if (params.localOnly) return { ...result, episodeSynced: false };
+        const recently = (event, limit) => event?.key === selectionKey && Date.now() >= event.at && Date.now() - event.at < limit;
         const synchronize = async () => {
           try {
             checkSession(context);
-            const elapsed = confirmedEpisode ? Date.now() - confirmedEpisode.at : Infinity;
-            if (confirmedEpisode?.key === selectionKey && elapsed >= 0 && elapsed < 60000) return { ...result, episodeSynced: true };
-            confirmedEpisode = null;
-            let rows = await recent();
+            if (recently(confirmedEpisode, CONFIRMED_FOR)) return { ...result, episodeSynced: true };
+            if (!params.retry && recently(failedSync, FAILED_FOR)) return { ...result, episodeSynced: false, syncError: failedSync.error };
+            // Another episode of this series is known to be the current one, so there is nothing to look up first.
+            const changes = completed || confirmedEpisode?.id === postId && confirmedEpisode.key !== selectionKey && Date.now() - confirmedEpisode.at < CONFIRMED_FOR;
+            confirmedEpisode = null; failedSync = null;
+            let rows = changes ? [] : await recent();
             checkSession(context);
             let response, rejected;
-            if (completed || !rows.some(item => sameEpisode(item.progress, progress) && item.progress.translatorId === selection.providerId)) {
+            if (changes || !rows.some(item => sameEpisode(item.progress, progress) && item.progress.translatorId === selection.providerId)) {
               try {
                 response = await json('/ajax/send_save/?t=' + Date.now(), { post_id: postId, translator_id: selection.providerId, season: String(season || 0), episode: String(episode || 0), current_time: position, duration }, url);
               } catch (error) {
@@ -603,9 +659,12 @@ function createProvider({ transport, progressFile, progress, lookup = dnsLookup 
             const removedAfterCompletion = completed && response?.iterator === 'minus' && !rows.some(item => item.id === postId);
             if (!confirmed && !removedAfterCompletion) throw rejected || p.fail('SYNC_FAILED', 'The position is saved on this device, but the server did not confirm the current episode.', true);
             confirmedEpisode = { key: selectionKey, at: Date.now(), id: postId, translatorId, season, episode, completed };
+            remember();
             return { ...result, episodeSynced: true };
           } catch (error) {
-            return { ...result, episodeSynced: false, syncError: { code: /^[A-Z_]{3,40}$/.test(error.code || '') ? error.code : 'NETWORK_ERROR', message: error.publicMessage || 'The position is saved on this device. Could not confirm the episode in your account.', retryable: error.retryable === true } };
+            const syncError = { code: /^[A-Z_]{3,40}$/.test(error.code || '') ? error.code : 'NETWORK_ERROR', message: error.publicMessage || 'The position is saved on this device. Could not confirm the episode in your account.', retryable: error.retryable === true };
+            if (isCurrentSession(context)) { failedSync = { key: selectionKey, at: Date.now(), error: syncError }; remember(); }
+            return { ...result, episodeSynced: false, syncError };
           }
         };
         const pending = mutation.then(synchronize); mutation = pending.catch(() => {}); return pending;
@@ -613,6 +672,6 @@ function createProvider({ transport, progressFile, progress, lookup = dnsLookup 
       default: throw p.fail('UNKNOWN_METHOD', 'Unknown action.');
     }
   }
-  return { dispatch };
+  return { dispatch, restore };
 }
 module.exports = { createProvider };

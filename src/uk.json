@@ -39,7 +39,6 @@
   "Year unknown": "Рік не вказано",
   "Season {season}, episode {episode}: marked as watched in your account.": "Сезон {season}, серія {episode}: переглянуто в акаунті.",
   "Season {season}, episode {episode}: watched mark removed in your account.": "Сезон {season}, серія {episode}: позначку знято в акаунті.",
-  "The mark was saved, but the list could not be refreshed (season {season}, episode {episode}). {error}": "Позначку збережено, але список не вдалося оновити (сезон {season}, серія {episode}). {error}",
   "The mark was not saved (season {season}, episode {episode}). {error}": "Позначку не збережено (сезон {season}, серія {episode}). {error}",
   "There is unsaved progress. Save it again or delete the queue in the notification before signing out.": "Є незбережений прогрес. Повторіть збереження або видаліть чергу в сповіщенні перед виходом.",
   "TEST MODE · demo data · no real account is used": "ТЕСТОВИЙ РЕЖИМ · демонстраційні дані · справжній акаунт не використовується",

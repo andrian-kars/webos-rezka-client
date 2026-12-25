@@ -1,5 +1,6 @@
 import { test, expect, type Page } from '@playwright/test'
 import { closePlayer } from './close-player'
+import { later } from './later'
 const backend = 'http://127.0.0.1:5174'
 async function login(page: Page) {
   await page.goto('/')
@@ -78,7 +79,7 @@ test('episode from another device wins without borrowing local seconds from the 
   expect(await page.locator('video').evaluate(v => (v as HTMLVideoElement).currentTime)).toBeLessThan(10)
 })
 
-test('returning to visible Home refreshes the server episode without resetting focus or catalog', async ({ page }) => {
+test('returning to visible Home after a while refreshes the server episode without resetting focus or catalog', async ({ page }) => {
   let remoteEpisode = 1
   const calls = { continueWatching: 0, bookmarks: 0, catalog: 0 }
   await page.route('**/api/rpc', async route => {
@@ -97,6 +98,11 @@ test('returning to visible Home refreshes the server episode without resetting f
   await card.focus()
   const scroll = await page.locator('.content-area').evaluate(element => element.scrollTop)
   const before = { ...calls }
+  // A short look at another app costs nothing.
+  await page.evaluate(() => document.dispatchEvent(new Event('visibilitychange')))
+  await page.waitForTimeout(200)
+  expect(calls).toEqual(before)
+  await later(page, 31)
   await page.evaluate(() => {
     Object.defineProperty(document, 'hidden', { configurable: true, value: true })
     document.dispatchEvent(new Event('visibilitychange'))

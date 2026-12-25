@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, nextTick, onBeforeUnmount, ref } from 'vue';
-import { api } from '../api';
+import { api, ApiError } from '../api';
 import { language, languages, setLanguage, t, type Language } from '../i18n';
 import { cardCounts, preferenceOptions, qualities } from '../preferences';
 import type { Preferences } from '../types';
@@ -38,6 +38,8 @@ async function checkMirrors() {
     } catch (error) {
       if (signal.aborted) return;
       checks.value[value] = { state: 'fails', text: error instanceof Error ? error.message : String(error) };
+      // The mirrors share one block, so the others are left alone.
+      if (error instanceof ApiError && error.code === 'ACCESS_DENIED') break;
     }
   }
   checking.value = false;

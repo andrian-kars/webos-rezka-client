@@ -1,6 +1,7 @@
 import { test, expect, type Page } from '@playwright/test'
 import { chooseTvOption } from './tv-select'
 import { closePlayer } from './close-player'
+import { later } from './later'
 
 const backend = 'http://127.0.0.1:5174'
 const series = { id: '100', url: 'https://hdrezka-home.tv/series/100-test.html', title: 'Тестовый сериал', type: 'series' }
@@ -185,7 +186,7 @@ test('account transition drops prior private caches and navigation history', asy
   await login(page)
   await page.locator('[data-nav-id="nav-bookmarks"]').click()
   await expect(page.locator('[data-nav-id="bookmarks-100"]')).toBeVisible()
-  switched = true
+  switched = true; await later(page, 11)
   await page.locator('[data-nav-id="nav-profile"]').click()
   await expect(page.locator('.sidebar-account')).toHaveAttribute('aria-label', 'Account profile: Другой аккаунт')
   await page.locator('[data-nav-id="nav-bookmarks"]').click()
@@ -291,7 +292,7 @@ for (const destination of ['home', 'bookmarks'] as const) {
     await page.locator('[data-nav-id="detail-bookmark"]').click()
     await page.getByRole('button', { name: destination === 'home' ? 'Add' : 'Remove from list', exact: true }).click()
     await started
-    await page.keyboard.press('Escape')
+    await page.keyboard.press('Escape'); await later(page, 31)
     const oldListLoaded = page.waitForResponse(response => response.url().endsWith('/api/rpc') && response.request().postDataJSON().method === 'bookmarks')
     await page.keyboard.press('Escape')
     await oldListLoaded

@@ -28,7 +28,7 @@ const failCode = code => error => error.code === code && typeof error.retryable 
 
 test('public reads work without an account while account methods remain protected', async () => {
   const { provider } = setup([
-    fixture('catalog'), fixture('catalog'), fixture('details'),
+    fixture('catalog'), fixture('details'),
     { success: true, url: '[720p]https://cdn.example.org/video.mp4' },
     ...Array(5).fill(fixture('catalog')),
   ], mirror, { progressFile: progressFile() });
@@ -133,7 +133,7 @@ test('checking a mirror reports what it shows and leaves the current one alone',
 
 test('a mirror that opens only after signing in asks for it and then works', async () => {
   const page = fixture('sign-in');
-  const { provider, calls } = setup([page, page, page, { success: true }, fixture('account'), fixture('catalog')]);
+  const { provider, calls } = setup([page, page, page, { success: true }, fixture('account').replace('</main>', '<div class="b-content__inline_items"></div></main>')]);
   const guest = await provider.dispatch('status');
   assert.equal(guest.account, null);
   assert.equal(guest.signInRequired, true);
@@ -142,7 +142,9 @@ test('a mirror that opens only after signing in asks for it and then works', asy
   assert.ok(signedIn.account);
   assert.equal(signedIn.signInRequired, undefined);
   assert.deepEqual(calls.slice(2).map(call => call.url), ['/', '/ajax/login/', '/']);
-  assert.ok((await provider.dispatch('catalog')).items.length);
+  // Home shows the page that has just confirmed the account.
+  assert.deepEqual((await provider.dispatch('catalog')).items, []);
+  assert.equal(calls.length, 5);
 });
 
 test('signing in to such a mirror fails while it keeps showing its sign-in page', async () => {
@@ -506,6 +508,41 @@ test('a title page that was just opened also starts its episodes, and is asked f
   assert.equal(calls.length, 9);
 });
 
+test('the app plays from the page it has open, and a refused video is asked for once more with a new page', async () => {
+  const video = {success:true,url:'[720p]https://cdn.example.org/video.m3u8'};
+  const {provider,calls} = setup([video, {success:false}, fixture('details').replace('</main>', '<input id="ctrl_favs" value="new"></main>'), video]);
+  const watch = favs => provider.dispatch('streams', {id:'42',url:contentUrl,translatorId:'1',season:1,episode:1,favs});
+  assert.equal((await watch('old')).episode, 1);
+  assert.deepEqual(calls.map(call => call.form?.favs), ['old']);
+  await watch('old');
+  assert.deepEqual(calls.slice(1).map(call => call.form?.favs), ['old', undefined, 'new']);
+  for (const params of [{favs:1},{favs:'x'.repeat(201)},{favs:'',id:'43'}]) await assert.rejects(provider.dispatch('streams', {id:'42',url:contentUrl,translatorId:'1',season:1,episode:1,...params}), failCode('INVALID_INPUT'));
+  assert.equal(calls.length, 4);
+});
+
+test('Home and Bookmarks need their page once, and a change is never checked against a kept page', async () => {
+  const lists = fixture('account').replace('</main>', '<div id="user-favorites-holder"></div><div class="b-content__inline_items"></div></main>');
+  const {provider,calls} = setup([lists, lists, {success:true}, lists, lists, lists]);
+  await provider.dispatch('status'); await provider.dispatch('catalog', {sort:'new'});
+  await provider.dispatch('bookmarkLists'); await provider.dispatch('bookmarks');
+  assert.deepEqual(calls.map(call => call.url), ['/', '/favorites/']);
+  const original = Date.now;
+  try { Date.now = () => original() + 31000; await assert.rejects(provider.dispatch('createBookmarkList', {name:'New'})); }
+  finally { Date.now = original; }
+  assert.ok(calls.length > 2 && calls[2].url === '/favorites/');
+});
+
+test('a very long list is not read to its end to add one title', async () => {
+  const long = fixture('account').replace('</main>', fixture('catalog').match(/<main id="main">([\s\S]*)<\/main>/)[1].replace('/page/2/', '/favorites/7/page/99/') + '</main>');
+  const added = long.replace('data-id="42"', 'data-id="77"');
+  const {provider,calls} = setup([...Array(5).fill(long), {success:true}, added]);
+  assert.deepEqual(await provider.dispatch('setBookmark', {id:'77',listId:'7',added:true}), {success:true});
+  assert.equal(calls.length, 7);
+  const remove = setup(Array(5).fill(long));
+  await assert.rejects(remove.provider.dispatch('setBookmark', {id:'77',listId:'7',added:false}), failCode('UNSUPPORTED_PROTOCOL'));
+  assert.equal(remove.calls.some(call => call.method === 'POST'), false);
+});
+
 test('a title page is not used after the account changes', async () => {
   const {provider,calls} = setup([fixture('details'), fixture('details'), {success:true,url:'[720p]https://cdn.example.org/video.m3u8'}]);
   await provider.dispatch('details', {url:contentUrl});
@@ -552,11 +589,13 @@ test('episode-only translation accepts the site seasons:false response', async (
 
 test('documented continue hash retains translator and episode selection', async () => {
   const html=fixture('account').replace('</main>','<div id="videosaves-list"><div class="b-videosaves__list_item"><div class="title"><a href="/series/drama/42-fixture.html#t:2-s:3-e:4">Example</a></div><div class="info">3 сезон 4 серия</div></div></div></main>');
-  const {provider}=setup([html,html]);
+  const {provider,calls}=setup([html]);
   const result=await provider.dispatch('progress',{id:'42',url:contentUrl,translatorId:'2',season:3,episode:4});
   assert.equal(result.translatorId,'2');
   assert.equal(result.position,null);
-  assert.equal(await provider.dispatch('progress',{id:'42',url:contentUrl,translatorId:'1',season:3,episode:4}),null);
+  assert.equal((await provider.dispatch('progress',{id:'42',url:contentUrl,translatorId:'1',season:3,episode:4})).position,null);
+  // The account is known now, and the site has no positions to add.
+  assert.equal(calls.length,1);
 });
 
 test('subtitle parser preserves VTT and converts only SRT cue timestamps', () => {
@@ -764,26 +803,24 @@ function watchedPage(watched=false) {
 }
 const episodeChange={url:contentUrl,season:1,episode:1,watched:true};
 
-test('episode watched mutation uses the actual schedule id and verifies its marker in a fresh page', async () => {
-  const {provider,calls}=setup([watchedPage(),{success:true},watchedPage(true)]);
+test('episode watched mutation uses the actual schedule id and toggles only a marker that differs', async () => {
+  const {provider,calls}=setup([watchedPage(),{success:true}]);
   assert.deepEqual(await provider.dispatch('setEpisodeWatched',episodeChange),{success:true});
-  assert.deepEqual(calls.map(call=>call.url),['/series/drama/42-fixture.html','/engine/ajax/schedule_watched.php','/series/drama/42-fixture.html']);
+  assert.deepEqual(calls.map(call=>call.url),['/series/drama/42-fixture.html','/engine/ajax/schedule_watched.php']);
   assert.deepEqual(calls[1].form,{id:'444'});
   const unchanged=setup([watchedPage(true)]);
   assert.deepEqual(await unchanged.provider.dispatch('setEpisodeWatched',episodeChange),{success:true});
   assert.equal(unchanged.calls.length,1);
-  const repeated=setup([watchedPage(),{success:true},watchedPage(true),watchedPage(true)]);
+  const repeated=setup([watchedPage(),{success:true},watchedPage(true)]);
   await Promise.all([repeated.provider.dispatch('setEpisodeWatched',episodeChange),repeated.provider.dispatch('setEpisodeWatched',episodeChange)]);
   assert.equal(repeated.calls.filter(call=>call.method==='POST').length,1);
-  const remove=setup([watchedPage(true),{success:true},watchedPage()]);
+  const remove=setup([watchedPage(true),{success:true}]);
   assert.deepEqual(await remove.provider.dispatch('setEpisodeWatched',{...episodeChange,watched:false}),{success:true});
 });
 
-test('episode watched mutation does not acknowledge failed, missing or unchanged server markers', async () => {
+test('episode watched mutation does not acknowledge failed or missing server markers', async () => {
   const failed=setup([watchedPage(),{success:false}]);
   await assert.rejects(failed.provider.dispatch('setEpisodeWatched',episodeChange),failCode('SERVER_REJECTED'));
-  const unverified=setup([watchedPage(),{success:true},watchedPage()]);
-  await assert.rejects(unverified.provider.dispatch('setEpisodeWatched',episodeChange),failCode('SYNC_FAILED'));
   for(const html of [fixture('details'),watchedPage().replace('1 сезон 1 серия','1 сезон 8 серия'),watchedPage().replace('id="post_id" value="42"','id="post_id" value="99"')]) {
     const {provider,calls}=setup([html]);
     await assert.rejects(provider.dispatch('setEpisodeWatched',episodeChange),error=>['AUTH_REQUIRED','UNSUPPORTED_PROTOCOL'].includes(error.code));
@@ -852,21 +889,26 @@ test('a changed server episode or voice never inherits another local position', 
 
 test('offline server failure preserves local seconds and explicit retry saves a deliberate rewind', async t=>{
   const file=progressFile(t), offline=Object.assign(new Error('private upstream details'),{code:'NETWORK_ERROR',retryable:true});
-  const {provider,calls}=setup([fixture('account'),offline,offline,continuePage(1,2),{success:true},continuePage()],mirror,{progressFile:file});
+  const {provider,calls}=setup([fixture('account'),offline,continuePage(1,2),{success:true},continuePage()],mirror,{progressFile:file});
   await provider.dispatch('status',{});
   const failed=await provider.dispatch('saveProgress',localSave);
   assert.equal(failed.localSaved,true);assert.equal(failed.episodeSynced,false);assert.equal(failed.syncError.code,'NETWORK_ERROR');
   assert.equal(failed.syncError.message.includes('private upstream'),false);
   const cached=await provider.dispatch('progress',{id:'42',url:contentUrl,translatorId:'1',season:1,episode:1});
   assert.equal(cached.position,123.5);
-  const retried=await provider.dispatch('saveProgress',{...localSave,position:70});
+  // The saves that follow by themselves stay on the TV, so an outage is not met with a request every few seconds.
+  const before=calls.length, waiting=await provider.dispatch('saveProgress',{...localSave,position:130});
+  assert.equal(waiting.progress.position,130);assert.equal(waiting.episodeSynced,false);assert.equal(waiting.syncError.code,'NETWORK_ERROR');
+  assert.equal(calls.length,before);
+  await assert.rejects(provider.dispatch('saveProgress',{...localSave,retry:'yes'}),failCode('INVALID_INPUT'));
+  const retried=await provider.dispatch('saveProgress',{...localSave,position:70,retry:true});
   assert.equal(retried.episodeSynced,true);assert.equal(retried.progress.position,70);
   assert.equal(calls.filter(call=>call.url.startsWith('/ajax/send_save/')).at(-1).form.current_time,70);
 });
 
 test('confirmed shared episode writes are throttled while local saves and context changes remain immediate', async t=>{
   const file=progressFile(t);
-  const {provider,calls}=setup([fixture('account'),continuePage(1,2),{success:true},continuePage(),continuePage(),{success:true},continuePage(1,2),continuePage(1,2),{success:true,iterator:'minus'},continuePage(null)],mirror,{progressFile:file});
+  const {provider,calls}=setup([fixture('account'),continuePage(1,2),{success:true},continuePage(),{success:true},continuePage(1,2),{success:true,iterator:'minus'},continuePage(null)],mirror,{progressFile:file});
   await provider.dispatch('status',{});
   await provider.dispatch('saveProgress',localSave);
   const second=await provider.dispatch('saveProgress',{...localSave,position:160});
@@ -880,7 +922,7 @@ test('confirmed shared episode writes are throttled while local saves and contex
 
 test('server success alone or ambiguous completion removal never claims the episode was synchronized', async t=>{
   const file=progressFile(t);
-  const {provider}=setup([fixture('account'),continuePage(1,2),{success:true},continuePage(1,2),continuePage(1,2),{success:true},continuePage(null)],mirror,{progressFile:file});
+  const {provider}=setup([fixture('account'),continuePage(1,2),{success:true},continuePage(1,2),{success:true},continuePage(null)],mirror,{progressFile:file});
   await provider.dispatch('status',{});
   const wrong=await provider.dispatch('saveProgress',localSave);
   assert.equal(wrong.localSaved,true);assert.equal(wrong.episodeSynced,false);assert.equal(wrong.syncError.code,'SYNC_FAILED');
@@ -938,24 +980,70 @@ test('verified local owner cannot silently survive an out-of-band transport sess
 
 test('an unconfirmed episode change invalidates older sync acknowledgements', async t=>{
   const failure=Object.assign(new Error('offline'),{code:'NETWORK_ERROR',retryable:true});
-  const {provider,calls}=setup([fixture('account'),continuePage(1,2),{success:true},continuePage(),continuePage(),failure,continuePage(1,2),{success:true},continuePage()],mirror,{progressFile:progressFile(t)});
+  const {provider,calls}=setup([fixture('account'),continuePage(1,2),{success:true},continuePage(),failure,continuePage(1,2),{success:true},continuePage()],mirror,{progressFile:progressFile(t)});
   await provider.dispatch('status',{});await provider.dispatch('saveProgress',localSave);
   assert.equal((await provider.dispatch('saveProgress',{...localSave,episode:2,position:5})).episodeSynced,false);
   assert.equal((await provider.dispatch('saveProgress',{...localSave,position:150})).episodeSynced,true);
   assert.equal(calls.filter(call=>call.url.startsWith('/ajax/send_save/')).length,3);
 });
 
-test('the one-minute episode throttle expires and never survives a backwards clock jump', async t=>{
+test('the one-hour episode throttle expires and never survives a backwards clock jump', async t=>{
   const {provider,calls}=setup([fixture('account'),continuePage(1,2),{success:true},continuePage(),continuePage(1,2),{success:true},continuePage(),continuePage(1,2),{success:true},continuePage()],mirror,{progressFile:progressFile(t)});
   await provider.dispatch('status',{});await provider.dispatch('saveProgress',localSave);
   const original=Date.now;
   try {
-    Date.now=()=>original()+61000;
+    Date.now=()=>original()+59*60000;
+    await provider.dispatch('saveProgress',{...localSave,position:150});
+    assert.equal(calls.length,4);
+    Date.now=()=>original()+61*60000;
     await provider.dispatch('saveProgress',{...localSave,position:160});
     Date.now=()=>original()-61000;
     await provider.dispatch('saveProgress',{...localSave,position:180});
   } finally {Date.now=original;}
   assert.equal(calls.filter(call=>call.url.startsWith('/ajax/send_save/')).length,3);
+});
+
+test('a service that the TV restarts between saves asks the site nothing more', async t=>{
+  let kept;
+  const options={progressFile:progressFile(t),memory:{save:text=>{kept=text;}}};
+  const first=setup([fixture('account'),continuePage(1,2),{success:true},continuePage()],mirror,options);
+  await first.provider.dispatch('status',{});await first.provider.dispatch('saveProgress',localSave);
+  const restart=(responses=[],origin=mirror)=>{const next=setup(responses,origin,options);next.provider.restore(kept);return next;};
+  for(const position of [140,150,160]) {
+    const {provider,calls}=restart(), saved=await provider.dispatch('saveProgress',{...localSave,position});
+    assert.equal(saved.episodeSynced,true);assert.equal(saved.progress.position,position);assert.equal(calls.length,0);
+  }
+  // A failure is remembered too.
+  const failure=Object.assign(new Error('offline'),{code:'NETWORK_ERROR',retryable:true});
+  assert.equal((await restart([failure]).provider.dispatch('saveProgress',{...localSave,episode:2})).syncError.code,'NETWORK_ERROR');
+  const waiting=restart();
+  assert.equal((await waiting.provider.dispatch('saveProgress',{...localSave,episode:2,position:200})).syncError.code,'NETWORK_ERROR');
+  assert.equal(waiting.calls.length,0);
+  // It belongs to its mirror and its account, and ends with a sign-out.
+  await assert.rejects(restart([],'https://hdrezka.ag').provider.dispatch('saveProgress',{...localSave,localOnly:true,url:contentUrl.replace('rezka.ag','hdrezka.ag')}),failCode('AUTH_REQUIRED'));
+  await restart().provider.dispatch('logout',{});
+  await assert.rejects(restart().provider.dispatch('saveProgress',{...localSave,localOnly:true}),failCode('AUTH_REQUIRED'));
+  for(const text of [undefined,'{broken','null','{"version":2}']) assert.doesNotThrow(()=>setup([],mirror,options).provider.restore(text));
+});
+
+test('after the site\'s block page nothing is sent until the user connects or signs out', async t=>{
+  let kept;
+  const denied='<html><head><title>Ошибка доступа (105)</title></head><body></body></html>';
+  const options={progressFile:progressFile(t),memory:{save:text=>{kept=text;}}};
+  const {provider,calls,transport}=setup([fixture('account'),denied,fixture('account'),continuePage()],mirror,options);
+  await provider.dispatch('status',{});
+  assert.equal((await provider.dispatch('saveProgress',localSave)).syncError.code,'ACCESS_DENIED');
+  const restarted=setup([],mirror,options);restarted.provider.restore(kept);
+  for(const blocked of [provider,restarted.provider]) {
+    const saved=await blocked.dispatch('saveProgress',{...localSave,episode:2,position:10,retry:true});
+    assert.equal(saved.localSaved,true);assert.equal(saved.syncError.code,'ACCESS_DENIED');
+    await assert.rejects(blocked.dispatch('catalog',{}),failCode('ACCESS_DENIED'));
+    await assert.rejects(blocked.dispatch('continueWatching',{}),failCode('ACCESS_DENIED'));
+  }
+  assert.equal(calls.length,2);assert.equal(restarted.calls.length,0);
+  assert.equal(transport.stopped,true);
+  await provider.dispatch('status',{});
+  assert.equal((await provider.dispatch('continueWatching',{})).items.length,1);
 });
 
 test('local progress storage refuses symlinks and startup never replays pending server writes', async t=>{
@@ -1035,7 +1123,7 @@ test('send_save false replies do not hide authentication, TLS, wrong readback or
     {reply:{success:false,message:'need_auth'},code:'AUTH_REQUIRED'},
     {reply:Object.assign(new Error('certificate failure'),{code:'TLS_ERROR'}),code:'TLS_ERROR'}
   ]) {
-    const responses=[fixture('account'),continuePage(1,2),scenario.reply];
+    const responses=[fixture('account'),...(scenario.completed?[]:[continuePage(1,2)]),scenario.reply];
     if(scenario.after)responses.push(scenario.after);
     const {provider,calls}=setup(responses,mirror,{progressFile:progressFile(t)});
     await provider.dispatch('status',{});
@@ -1076,7 +1164,7 @@ test('same numeric translator with director flags produces distinct selectable s
 
 test('director and standard positions persist separately and site saves receive numeric translator ids', async t=>{
   const file=progressFile(t),movieContinue=continuePage(0,0,'56').replaceAll(contentUrl,movieUrl);
-  const {provider,calls}=setup([fixture('account'),movieContinue,movieContinue,continuePage(null),{success:false},movieContinue],mirror,{progressFile:file});
+  const {provider,calls}=setup([fixture('account'),continuePage(null),{success:false},movieContinue],mirror,{progressFile:file});
   await provider.dispatch('status',{});
   const movieSave={id:'42',url:movieUrl,position:100,duration:1000,completed:false,translatorId:'56',localOnly:true};
   await provider.dispatch('saveProgress',movieSave);
@@ -1088,7 +1176,7 @@ test('director and standard positions persist separately and site saves receive 
   assert.equal(calls.find(call=>call.url.startsWith('/ajax/send_save/')).form.translator_id,'56');
   const entries=JSON.parse(fs.readFileSync(file,'utf8')).entries;
   assert.equal(entries['91:42:56:0:0'].position,100);assert.equal(entries['91:42:56~0~0~1:0:0'].position,210);
-  const restarted=setup([fixture('account'),movieContinue],mirror,{progressFile:file});
+  const restarted=setup([fixture('account')],mirror,{progressFile:file});
   await restarted.provider.dispatch('status',{});
   assert.equal((await restarted.provider.dispatch('progress',{id:'42',url:movieUrl,translatorId:'56~0~0~1'})).position,210);
 });
@@ -1106,7 +1194,7 @@ test('actual username is read only from verified own settings and retained withi
 
 test('movie Continue exposes a raw voice hint without borrowing a standard-cut position', async t=>{
   const movieContinue=continuePage(0,0,'56').replaceAll(contentUrl,movieUrl).replace('0 сезон 0 серия (Original)','(Дубляж)');
-  const {provider,calls}=setup([fixture('account'),movieContinue,movieContinue,movieContinue,movieContinue],mirror,{progressFile:progressFile(t)});
+  const {provider,calls}=setup([fixture('account'),movieContinue,movieContinue],mirror,{progressFile:progressFile(t)});
   await provider.dispatch('status',{});
   const standard={id:'42',url:movieUrl,translatorId:'56',position:100,duration:1000,completed:false,localOnly:true};
   await provider.dispatch('saveProgress',standard);
@@ -1120,7 +1208,7 @@ test('movie Continue exposes a raw voice hint without borrowing a standard-cut p
   }
   assert.equal((await provider.dispatch('progress',{id:'42',url:movieUrl,translatorId:'56'})).position,100);
   assert.equal((await provider.dispatch('progress',{id:'42',url:movieUrl,translatorId:'56~0~0~1'})).position,200);
-  assert.equal(calls.length,5);assert.equal(calls.some(call=>call.method==='POST'),false);
+  assert.equal(calls.length,3);assert.equal(calls.some(call=>call.method==='POST'),false);
 });
 
 test('a series retains only its latest local episode and voice while movies and other accounts remain separate', async t=>{
@@ -1156,7 +1244,7 @@ test('legacy series histories migrate atomically to the most recent updatedAt pe
 });
 
 test('past series episodes no longer expose local resume positions through provider progress or Continue', async t=>{
-  const {provider}=setup([fixture('account'),continuePage(),continuePage(1,2),continuePage(1,2)],mirror,{progressFile:progressFile(t)});
+  const {provider}=setup([fixture('account'),continuePage(1,2)],mirror,{progressFile:progressFile(t)});
   await provider.dispatch('status',{});
   await provider.dispatch('saveProgress',{...localSave,updatedAt:'2026-09-28T08:00:00.000Z',localOnly:true});
   await provider.dispatch('saveProgress',{...localSave,episode:2,position:220,updatedAt:'2026-09-28T08:01:00.000Z',localOnly:true});

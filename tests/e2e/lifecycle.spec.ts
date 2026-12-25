@@ -1,4 +1,5 @@
 import { test, expect, type Page } from '@playwright/test'
+import { later } from './later'
 
 async function login(page: Page) {
   await page.goto('/')
@@ -150,7 +151,7 @@ test('Bookmarks stays at the top after delayed data and Up can reveal its title 
   const deepCard = page.locator('[data-nav-id="bookmarks-1025"]')
   await deepCard.scrollIntoViewIfNeeded(); await deepCard.focus()
   await expect.poll(() => content.evaluate(element => element.scrollTop)).toBeGreaterThan(0)
-  await page.locator('[data-nav-id="nav-films"]').click()
+  await page.locator('[data-nav-id="nav-films"]').click(); await later(page, 11)
   await page.locator('[data-nav-id="nav-bookmarks"]').click(); await started
   await expect(content).toHaveJSProperty('scrollTop', 0)
   await expect(title).toBeInViewport()
@@ -183,7 +184,7 @@ test('Back restores a cached Bookmark position before its list request finishes'
   const card = page.locator('[data-nav-id="bookmarks-1025"]')
   await card.scrollIntoViewIfNeeded(); await card.focus()
   const savedScroll = await content.evaluate(element => element.scrollTop)
-  await card.click(); await expect(page.locator('[data-nav-id="detail-play"]')).toBeVisible()
+  await card.click(); await expect(page.locator('[data-nav-id="detail-play"]')).toBeVisible(); await later(page, 11)
   await page.keyboard.press('Escape'); await started
   await expect(card).toBeFocused()
   await expect.poll(() => content.evaluate(element => element.scrollTop)).toBeCloseTo(savedScroll, 0)

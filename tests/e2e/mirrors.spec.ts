@@ -36,6 +36,35 @@ test('a mirror that is down can be changed from the connection screen', async ({
   expect(calls.filter(call => call.method === 'configure').map(call => call.params.mirror)).toEqual(['https://hdrezka.ag', 'https://rezka.ag'])
 })
 
+test('a blocked account can be signed out from the connection screen', async ({ page }) => {
+  let signedIn = true
+  const methods: string[] = []
+  await page.route('**/api/rpc', async route => {
+    const { method } = route.request().postDataJSON()
+    methods.push(method)
+    if (method === 'logout') signedIn = false
+    if (method === 'status' && signedIn) return route.fulfill({ json: { returnValue: false, errorCode: 'ACCESS_DENIED', errorText: 'HDRezka has blocked access for this account or connection. Open the site in a browser to see the reason.', retryable: false } })
+    if (method === 'status' || method === 'logout') return route.fulfill({ json: { returnValue: true, result: { account: null, mirror: 'https://rezka.ag', ...(method === 'status' ? { signInRequired: true } : {}), capabilities } } })
+    await route.continue()
+  })
+  await page.goto('/')
+  await expect(page.getByRole('alert')).toContainText('has blocked access')
+  const signOut = page.getByRole('button', { name: 'Sign out of your account', exact: true })
+  for (let press = 0; press < 3; press++) await page.keyboard.press('ArrowDown')
+  await expect(signOut).toBeFocused()
+  await page.keyboard.press('Enter')
+  await expect(page.getByRole('button', { name: 'Stay', exact: true })).toBeFocused()
+  await page.keyboard.press('Escape')
+  await expect(page.getByRole('dialog')).toHaveCount(0)
+  await expect(signOut).toBeFocused()
+  expect(methods).toEqual(['status'])
+  await page.keyboard.press('Enter')
+  await page.getByRole('button', { name: 'Sign out', exact: true }).click()
+  await expect(page.getByLabel('Username or email')).toBeFocused()
+  await expect(page.getByRole('dialog')).toHaveCount(0)
+  expect(methods).toEqual(['status', 'logout', 'status'])
+})
+
 test('a mirror that needs a sign-in opens on it and shows Home afterwards', async ({ page }) => {
   const account = { id: '7', name: 'demo', premium: true }
   let signedIn = false

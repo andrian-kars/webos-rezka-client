@@ -54,7 +54,7 @@ test('the bar goes away once, with its focus, and the webOS pointer keys do not 
   await expect(slider(page)).toBeFocused()
 })
 
-test('one Back clears the bar and a trembling pointer leaves it so, but a real move shows it', async ({ page }) => {
+test('one Back clears the bar, moving the pointer never brings it up, and a click does', async ({ page }) => {
   await login(page); await watch(page)
   await page.mouse.move(600, 400)
   await page.keyboard.press('Escape')
@@ -63,9 +63,10 @@ test('one Back clears the bar and a trembling pointer leaves it so, but a real m
   await page.mouse.move(640, 420)
   await expect(overlay(page)).toHaveClass(/controls-hidden/)
   await page.waitForTimeout(900)
-  await page.mouse.move(601, 401)
+  for (const [x, y] of [[601, 401], [700, 450], [960, 1060], [100, 20]]) await page.mouse.move(x!, y!, { steps: 5 })
+  await page.waitForTimeout(200)
   await expect(overlay(page)).toHaveClass(/controls-hidden/)
-  await page.mouse.move(700, 450)
+  await page.mouse.click(700, 450)
   await expect(overlay(page)).not.toHaveClass(/controls-hidden/)
 })
 

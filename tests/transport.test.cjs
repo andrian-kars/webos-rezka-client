@@ -44,6 +44,18 @@ function verifyProof(req, url, verificationCookie = /techaro\.lol-anubis-cookie-
   assert.equal(req.headers['user-agent'].includes('Chrome/120'), true);
 }
 
+test('requests that wait for their turn are not sent once the site has blocked access', async t => {
+  let hits = 0;
+  const client = transport(await server(t, (_, res) => { hits++; res.end('ok'); }), { minGapMs: 60 });
+  const first = client.request('/'), waiting = [client.request('/a'), client.request('/b')];
+  await first; client.stopped = true;
+  for (const request of waiting) await assert.rejects(request, code('ACCESS_DENIED'));
+  await assert.rejects(client.request('/c'), code('ACCESS_DENIED'));
+  assert.equal(hits, 1);
+  client.stopped = false;
+  await client.request('/d'); assert.equal(hits, 2);
+});
+
 test('sends same-origin form with scoped cookies and restores only the session from a private file', async t => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'rezka-session-'));
   t.after(() => fs.rmSync(dir, { recursive: true, force: true }));

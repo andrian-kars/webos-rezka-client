@@ -1,4 +1,5 @@
 import { test, expect, type Page, type Locator } from '@playwright/test'
+import { later } from './later'
 
 const backend = 'http://127.0.0.1:5174'
 const focusable = 'button, a[href], input, select, textarea, summary, [tabindex], [contenteditable="true"]'
@@ -42,7 +43,7 @@ for (const fail of [false, true]) {
         await page.goto('/')
         await expect(page.locator('[data-nav-id="new-200"]')).toBeVisible()
       }
-      if (kind === 'profile') await login(page)
+      if (kind === 'profile') { await login(page); await later(page, 11) }
       const method = kind === 'boot' || kind === 'profile' ? 'status' : kind === 'details' ? 'details' : 'catalog'
       const release = await delayRpc(page, method, fail)
       if (kind === 'boot' || kind === 'shelves') await page.goto('/')

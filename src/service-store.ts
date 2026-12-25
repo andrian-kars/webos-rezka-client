@@ -1,7 +1,7 @@
 // The TV service cannot write files, so the app keeps the service's data (see service/app-store.cjs).
 export interface StoreReply { id: string; parts: Record<string, { revision: number; data: string }> }
 const prefix = 'rezka.service.'
-const names = ['session', 'progress']
+const names = ['session', 'progress', 'account']
 
 let serviceId = ''
 let revisions: Record<string, number> = {}

@@ -35,9 +35,34 @@ const routeKey = (value: Route, listId = selectedList.value) => `${value.name}:$
 const snapshots = new Map<string, RouteSnapshot>();
 const cache = new Map<string, Page>();
 const shelfRequests = new Map<Shelf['id'], number>();
-// The catalog's rows change slowly, so going back to Home does not ask the site for them each time.
+// Going back to Home does not ask the site for its rows each time. The catalog's change slowly, the bookmarks only
+// here or on another device, and Continue watching after a video, which makes it out of date at once.
 const shelfTimes = new Map<Shelf['id'], number>();
-const shelfFresh = (shelf: Shelf) => shelf.id !== 'continue' && shelf.id !== 'bookmarks' && shelf.items.length > 0 && Date.now() - (shelfTimes.get(shelf.id) || 0) < 600000;
+const minutes = 60000;
+const isAccountShelf = (id: Shelf['id']) => id === 'continue' || id === 'bookmarks';
+const shelfFresh = (shelf: Shelf) => {
+  const age = Date.now() - (shelfTimes.get(shelf.id) ?? -Infinity);
+  return (shelf.items.length > 0 || isAccountShelf(shelf.id)) && age >= 0 && age < (shelf.id === 'continue' ? 10 : shelf.id === 'bookmarks' ? 30 : 180) * minutes;
+};
+// These rows also outlast the app. "New" needs no request of its own: it comes with the page that confirms the account.
+const keptShelves = ['popular', 'watching', 'soon'];
+function keepShelves() {
+  const kept = shelves.filter(shelf => keptShelves.includes(shelf.id) && shelfFresh(shelf)).map(shelf => ({ id: shelf.id, at: shelfTimes.get(shelf.id), items: shelf.items }));
+  try { localStorage.setItem('rezka.shelves', JSON.stringify({ mirror: status.value?.mirror, shelves: kept })); } catch { /* They are loaded at the next start. */ }
+}
+function takeShelves(from: string) {
+  shelfTimes.clear();
+  try {
+    const saved = JSON.parse(localStorage.getItem('rezka.shelves') || 'null');
+    if (saved?.mirror !== from) return;
+    for (const { id, at, items } of saved.shelves) {
+      const shelf = shelves.find(item => item.id === id);
+      if (!shelf || !keptShelves.includes(id) || !Number.isFinite(at) || !Array.isArray(items) || !items.every(item => typeof item?.id === 'string' && typeof item.url === 'string' && typeof item.title === 'string')) continue;
+      shelf.items = items; shelfTimes.set(id, at);
+      if (!shelfFresh(shelf)) shelf.items = [];
+    }
+  } catch { /* They are loaded again. */ }
+}
 const scroller = ref<HTMLElement>();
 const status = ref<Status | null>(null);
 const visibleWarnings = computed(() => status.value?.warnings?.filter(warning => !/position|sync/i.test(warning)).map(serviceText) || []);
@@ -114,7 +139,7 @@ const listsError = ref('');
 const currentList = computed(() => lists.value.find(list => list.id === selectedList.value));
 const listName = ref('');
 const updates = ref<EpisodeUpdate[]>();
-let updatesAt = 0;
+let updatesAt = 0, listsAt = 0, statusAt = 0;
 const updatesPartial = ref(false);
 const updatesScope = ref<'mine' | 'all'>('mine');
 const shownUpdates = computed(() => (updates.value || []).filter(item => !status.value?.account || updatesScope.value === 'all' || item.mine));
@@ -203,7 +228,6 @@ const watchedPending = reactive(new Set<string>());
 const watchedDesired = new Map<string, WatchedChange>();
 const watchedFailures = reactive(new Map<string, { change: WatchedChange; error: string }>());
 const watchedNote = ref('');
-let watchedRefreshVersion = 0;
 const watchedError = computed(() => [...watchedFailures.values()].map(item => item.error).join(' · '));
 const watchedKey = (value: WatchedChange) => `${value.url}:${value.season}:${value.episode}`;
 const modal = ref<'bookmark' | 'list-new' | 'list-rename' | 'list-delete' | 'logout' | 'unsent' | null>(null);
@@ -223,7 +247,7 @@ const playerOpen = ref(false);
 // Set when the TV closed the app during a film: where to go on from.
 const startAt = ref<number>();
 let reopening = takePlaying();
-watch(playerOpen, open => { if (!open) { startAt.value = undefined; forgetPlaying(); } });
+watch(playerOpen, open => { shelfTimes.delete('continue'); if (!open) { startAt.value = undefined; forgetPlaying(); } });
 const playerRef = ref<InstanceType<typeof VideoPlayer>>();
 const preferences = reactive<Preferences>(readPreferences());
 watch(() => preferences.translate, value => { translating.value = value; }, { immediate: true });
@@ -317,7 +341,7 @@ function saveProgress(value: SaveProgress) {
   if (!changingAccount && status.value?.account && status.value.capabilities.progress) saves?.enqueue(value);
 }
 function retrySaves() { recovered.value = false; automaticRetryUsed = true; void saves?.retry(); }
-function retryEpisodeSync() { if (episodeRetry && !saves?.pending().length) saves?.enqueue(episodeRetry); }
+function retryEpisodeSync() { if (episodeRetry && !saves?.pending().length) saves?.enqueue({ ...episodeRetry, retry: true }); }
 function restoreQueue() {
   const account = status.value?.account;
   const nextKey = account ? `rezka.pending.${status.value?.mirror}.${account.id}` : '';
@@ -376,12 +400,13 @@ async function applyStatus(value: Status) {
     modalToken++; modal.value = null; modalOrigin = null; modalError.value = ''; modalBusy.value = false;
     trailerToken++; trailerController.abort(); trailerOpen.value = false; trailerLoading.value = false; trailerUrl.value = ''; trailerStarted.value = false; trailerError.value = ''; trailerOrigin = null;
     shelves.forEach(shelf => { shelf.items = []; shelf.error = ''; shelf.loading = false; });
+    takeShelves(value.mirror); listsAt = 0;
     if (route.value.name !== 'profile' && route.value.name !== 'settings') route.value = { name: 'home', title: 'Home' };
     // Unmount the old player and settle its in-flight write before switching queues.
     await nextTick(); await saves?.idle();
     if (!value.account) saves?.clear();
   }
-  status.value = value; mirror.value = value.mirror; searchHistory.value = readSearchHistory();
+  status.value = value; statusAt = Date.now(); mirror.value = value.mirror; searchHistory.value = readSearchHistory();
   const owner = accountVersion;
   // Never await recovery from a failed save: applyStatus waits for that write to settle.
   api.onAuthRequired = () => { void recoverAccount(owner); };
@@ -502,7 +527,7 @@ async function loadRoute(restoreAtStart = false) {
   let restoredTarget = false;
   loading.value = false; loadMoreFailed.value = false;
   if (route.value.name === 'home') { if (restoreAtStart) restoredTarget = await restoreFocus(); await Promise.all(visibleShelves.value.filter(shelf => !shelfFresh(shelf)).map(shelf => loadShelf(shelf, version))); }
-  else if (route.value.name === 'profile') { if (restoreAtStart) restoredTarget = await restoreFocus(); await refreshAccount(version); }
+  else if (route.value.name === 'profile') { if (restoreAtStart) restoredTarget = await restoreFocus(); if (Date.now() - statusAt < 10 * minutes) accountLoading.value = false; else await refreshAccount(version); }
   else if (route.value.name === 'details') {
     const saved = restoreAtStart ? snapshots.get(routeKey(route.value))?.detail : undefined;
     if (saved) {
@@ -515,7 +540,7 @@ async function loadRoute(restoreAtStart = false) {
   else if (route.value.name === 'person') { if (restoreAtStart) restoredTarget = await restoreFocus(); await loadPerson(version); }
   else if (route.value.name === 'updates') {
     // One load reads several pages of the site, so it is kept for a while.
-    const fresh = updates.value && Date.now() - updatesAt < 600000;
+    const fresh = updates.value && Date.now() - updatesAt < 60 * minutes;
     if (!fresh) updates.value = undefined;
     if (restoreAtStart) restoredTarget = await restoreFocus();
     if (!fresh) await loadUpdates(version);
@@ -553,7 +578,7 @@ async function refreshAccount(version = requestVersion) {
     const result = await api.call('status', {}, { signal: screenController.signal });
     if (owner !== accountVersion || version !== requestVersion) return;
     if (result.account?.id !== status.value?.account?.id || result.mirror !== status.value?.mirror) await applyStatus(result);
-    else status.value = result;
+    else { status.value = result; statusAt = Date.now(); }
   } catch (error) { if (owner === accountVersion && version === requestVersion && !screenController.signal.aborted) accountError.value = message(error); }
   finally { if (version === requestVersion) accountLoading.value = false; }
 }
@@ -578,6 +603,7 @@ async function loadShelf(shelf: Shelf, version = requestVersion) {
     const result = shelf.id === 'continue' ? await api.call('continueWatching', { page: 1 }, options) : shelf.id === 'bookmarks' ? await api.call('bookmarks', { page: 1 }, options) : await api.call('catalog', { sort: shelf.id, page: 1 }, options);
     if (current()) {
       shelf.items = result.items; shelfTimes.set(shelf.id, Date.now());
+      if (keptShelves.includes(shelf.id)) keepShelves();
       if (shelf.id === 'bookmarks') {
         bookmarksComplete.value = !result.hasMore;
         if (bookmarksComplete.value) confirmedBookmarks.clear();
@@ -690,9 +716,10 @@ async function suggest() {
 function openSuggestion(item: Content) { rememberSearch(item.originalTitle?.split(' / ')[0] || item.title); void openContent(item); }
 async function loadLists() {
   listsError.value = '';
+  if (Date.now() - listsAt < 10 * minutes) return;
   const version = accountVersion;
   const signal = screenController.signal;
-  try { const result = await api.call('bookmarkLists', {}, { signal }); if (version === accountVersion && !signal.aborted) lists.value = result; }
+  try { const result = await api.call('bookmarkLists', {}, { signal }); if (version === accountVersion && !signal.aborted) { lists.value = result; listsAt = Date.now(); } }
   catch (error) { if (version === accountVersion && !signal.aborted) listsError.value = message(error); }
 }
 async function openPerson(item: PersonSummary) {
@@ -759,26 +786,22 @@ async function setEpisodeWatched(change: WatchedChange) {
   if (watchedPending.has(key)) { watchedDesired.set(key, change); return; }
   const version = accountVersion;
   watchedPending.add(key); watchedNote.value = '';
-  let confirmed = false;
   try {
     await api.call('setEpisodeWatched', change);
     if (version !== accountVersion) return;
-    confirmed = true; watchedFailures.delete(key);
+    watchedFailures.delete(key);
     watchedNote.value = t(change.watched ? 'Season {season}, episode {episode}: marked as watched in your account.' : 'Season {season}, episode {episode}: watched mark removed in your account.', { season: change.season, episode: change.episode });
+    // The site has confirmed it, so the page is not loaded once more.
     if (details.value?.url === change.url) {
       const selected = details.value.episodes.find(item => item.season === change.season && item.episode === change.episode);
       if (selected) selected.watched = change.watched;
-      if (route.value.name === 'details') {
-        const refresh = ++watchedRefreshVersion; const request = requestVersion; const voice = translator.value; const signal = screenController.signal;
-        const refreshed = await api.call('details', { url: change.url, translatorId: voice }, { signal });
-        if (version === accountVersion && refresh === watchedRefreshVersion && request === requestVersion && translator.value === voice && details.value?.url === change.url && !signal.aborted) details.value.episodes = refreshed.episodes;
-      }
     }
     const shelf = shelves.find(item => item.id === 'continue');
+    shelfTimes.delete('continue');
     if (shelf && route.value.name === 'home') void loadShelf(shelf);
   } catch (error) {
-    if (version !== accountVersion || confirmed && (error as { code?: string }).code === 'ABORTED') return;
-    watchedFailures.set(key, { change, error: t(confirmed ? 'The mark was saved, but the list could not be refreshed (season {season}, episode {episode}). {error}' : 'The mark was not saved (season {season}, episode {episode}). {error}', { season: change.season, episode: change.episode, error: message(error) }) });
+    if (version !== accountVersion) return;
+    watchedFailures.set(key, { change, error: t('The mark was not saved (season {season}, episode {episode}). {error}', { season: change.season, episode: change.episode, error: message(error) }) });
   } finally {
     if (version === accountVersion) {
       watchedPending.delete(key);
@@ -798,6 +821,11 @@ function focusWatch(event: KeyboardEvent) {
   if (!target) return;
   event.preventDefault(); event.stopPropagation(); target.focus({ preventScroll: true });
 }
+/** Down from the last row of episodes. From the rows above it goes to the next row, as in any grid. */
+function leaveEpisodes(event: KeyboardEvent) {
+  const current = event.currentTarget as HTMLElement, bottom = current.getBoundingClientRect().bottom;
+  if (![...current.parentElement!.children].some(item => item.getBoundingClientRect().top >= bottom)) focusSchedule(event);
+}
 function focusSchedule(event: KeyboardEvent) {
   const target = (event.currentTarget as HTMLElement).closest('.title-detail')?.querySelector<HTMLButtonElement>('.detail-schedule [role="combobox"]:not(:disabled),.detail-schedule .schedule-toggle:not(:disabled)');
   if (!target) return;
@@ -814,7 +842,7 @@ async function prepareSource(force = false): Promise<PlaybackSource | undefined>
   sourceController.abort(); sourceController = new AbortController();
   const signal = sourceController.signal;
   sourceKey = key; preparedSource.value = undefined; sourceError.value = '';
-  const params = { id: details.value.id, url: details.value.url, translatorId: translator.value, season: chosenEpisode.value?.season, episode: chosenEpisode.value?.episode };
+  const params = { id: details.value.id, url: details.value.url, favs: details.value.favs, translatorId: translator.value, season: chosenEpisode.value?.season, episode: chosenEpisode.value?.episode };
   sourceRequest = api.call('streams', params, { signal }).then(value => {
     if (signal.aborted || key !== selectionKey.value) return;
     preparedSource.value = value;
@@ -825,7 +853,8 @@ async function prepareSource(force = false): Promise<PlaybackSource | undefined>
   }).finally(() => { if (!signal.aborted) sourceRequest = undefined; });
   return sourceRequest;
 }
-watch(() => route.value.name === 'details' && !loading.value && !playerOpen.value ? selectionKey.value : '', key => { if (key) void prepareSource(); });
+// The video is asked for by Watch alone: looking at titles and episodes costs no request for their videos.
+watch(selectionKey, () => { sourceController.abort(); sourceKey = ''; sourceRequest = undefined; preparedSource.value = undefined; sourceError.value = ''; });
 async function play() {
   if (!details.value || !selectionKey.value || playStarting.value || trailerOpen.value) return;
   const key = selectionKey.value;
@@ -836,7 +865,10 @@ async function play() {
     if (!source || key !== selectionKey.value || route.value.name !== 'details' || dialogVersion !== modalToken || trailerOpen.value) return;
     playbackSource.value = source;
     updatePreferences({ ...preferences, translatorId: translator.value }); playerOpen.value = true;
-  } finally { playStarting.value = false; }
+  } finally {
+    playStarting.value = false;
+    if (sourceError.value) { await nextTick(); document.querySelector<HTMLElement>('.detail-source-error button')?.focus({ preventScroll: true }); }
+  }
 }
 function updatePlaybackSelection(value: { details: Details; translatorId: string; episode?: Episode }) {
   details.value = value.details; translator.value = value.translatorId;
@@ -906,7 +938,7 @@ async function saveList() {
 function forgetBookmarks(membership = false) {
   for (const key of cache.keys()) if (key.startsWith('bookmarks:')) cache.delete(key);
   for (const key of snapshots.keys()) if (key.startsWith('bookmarks:')) snapshots.delete(key);
-  updates.value = undefined;
+  updates.value = undefined; shelfTimes.delete('bookmarks');
   const shelf = shelves.find(item => item.id === 'bookmarks')!;
   if (route.value.name === 'home') void loadShelf(shelf); else shelf.items = [];
   if (membership) { confirmedBookmarks.clear(); bookmarksComplete.value = false; }
@@ -920,7 +952,7 @@ async function setBookmark(added: boolean) {
   try {
     await api.call('setBookmark', { id: details.value.id, listId: selectedList.value, added });
     if (version !== accountVersion) return;
-    forgetBookmarks();
+    forgetBookmarks(); listsAt = 0;
     if (route.value.name === 'bookmarks') void loadCards(false, beginRequest());
     if (added) confirmedBookmarks.add(detailId); else { confirmedBookmarks.delete(detailId); bookmarksComplete.value = false; }
     if (details.value?.id === detailId) detailBookmarked.value = added ? true : undefined;
@@ -935,16 +967,19 @@ async function logout() {
     await saves?.idle();
     if (saves?.pending().length) { modalError.value = t('There is unsaved progress. Save it again or delete the queue in the notification before signing out.'); return; }
     if (retryTimer) clearTimeout(retryTimer);
-    await applyStatus(await api.call('logout', {})); username.value = ''; password.value = '';
+    const result = await api.call('logout', {}); username.value = ''; password.value = '';
+    // Without a connection there is no Home to go to, so it connects again, now as a guest.
+    if (bootstrapError.value) { modalToken++; modal.value = null; await initialize(); return; }
+    await applyStatus(result);
     await nextTick(); focusFirst(document.querySelector('.login-form') || document);
   } catch (error) { modalError.value = message(error); }
   finally { modalBusy.value = false; }
 }
 function discardSaves() { recovered.value = false; saves?.clear(); void closeModal(); }
 function back() {
+  if (modal.value) { void closeModal(); return; }
   if (initializing.value || bootstrapError.value) { platformBack(); return; }
   if (trailerOpen.value) { void closeTrailer(); return; }
-  if (modal.value) { void closeModal(); return; }
   if (playerOpen.value) { playerRef.value?.requestBack(); return; }
   const previous = history.pop();
   if (previous) { void navigate(previous, false); return; }
@@ -953,7 +988,7 @@ function back() {
 }
 function refreshHomeOnVisible() {
   if (document.hidden || !status.value?.account || route.value.name !== 'home' || playerOpen.value || modal.value || trailerOpen.value) return;
-  for (const shelf of shelves) if (shelf.id === 'continue' || shelf.id === 'bookmarks') void loadShelf(shelf);
+  for (const shelf of shelves) if (isAccountShelf(shelf.id) && !shelfFresh(shelf)) void loadShelf(shelf);
 }
 onMounted(() => {
   for (const event of ['keydown', 'pointerdown', 'wheel']) document.addEventListener(event, recordInput, { capture: true, passive: true });
@@ -969,7 +1004,7 @@ onBeforeUnmount(() => {
 <template>
   <div v-if="api.mode === 'fixture'" class="fixture-banner" role="status">{{ t('TEST MODE · demo data · no real account is used') }}</div>
   <SkeletonView v-if="initializing" kind="boot" />
-  <main v-else-if="bootstrapError" class="boot-screen" data-focus-scope><div class="boot-content"><img class="boot-mark" :src="iconUrl" alt="" width="130" height="130" /><h1>{{ t('No connection') }}</h1><p role="alert">{{ bootstrapError }}</p><button class="primary" data-autofocus @click="initialize()">{{ t('Try connecting again') }}</button><TvSelect class="boot-mirror" :label="t('Mirror')" :model-value="mirror" :options="mirrors" @change="changeMirror(String($event))" /><button class="quiet" type="button" data-nav-id="language-toggle" @click="setLanguage(otherLanguage.value); initialize()">{{ otherLanguage.label }}</button></div></main>
+  <main v-else-if="bootstrapError" class="boot-screen" data-focus-scope><div class="boot-content"><img class="boot-mark" :src="iconUrl" alt="" width="130" height="130" /><h1>{{ t('No connection') }}</h1><p role="alert">{{ bootstrapError }}</p><button class="primary" data-autofocus @click="initialize()">{{ t('Try connecting again') }}</button><TvSelect class="boot-mirror" :label="t('Mirror')" :model-value="mirror" :options="mirrors" @change="changeMirror(String($event))" /><button class="quiet" type="button" data-nav-id="language-toggle" @click="setLanguage(otherLanguage.value); initialize()">{{ otherLanguage.label }}</button><button class="quiet" type="button" data-nav-id="boot-logout" @click="openModal('logout')">{{ t('Sign out of your account') }}</button></div></main>
   <div v-else class="app-shell" :style="{ '--cards': preferences.cards }" :inert="playerOpen || trailerOpen || modal !== null || undefined">
     <AmbientBackdrop :src="ambientSrc" :strong="route.name === 'details'" />
     <aside class="sidebar" :class="{ resting: sidebarResting }" @click="sidebarResting = true" @pointerleave="sidebarResting = false"><div class="wordmark"><span class="brand-mark">r</span><span class="wordmark-text">rezka<span class="brand-light">client</span></span></div><nav :aria-label="t('Main menu')">
@@ -1032,13 +1067,13 @@ onBeforeUnmount(() => {
               <div class="detail-selectors">
                 <TvSelect :label="t('Voiceover')" :model-value="translator" :disabled="loading || playStarting || !details.translators.length" :options="details.translators.map(item => ({ value: item.id, label: item.name === 'Default voiceover' ? t(item.name) : siteText(item.name) }))" @update:model-value="translator = String($event)" @change="changeTranslator" @keydown.up="focusWatch" />
               </div>
-              <div v-if="sourceError" class="detail-source-error" role="alert"><p>{{ sourceError }}</p><button @click="prepareSource(true)">{{ t('Retry loading the video') }}</button></div>
+              <div v-if="sourceError" class="detail-source-error" role="alert"><p>{{ sourceError }}</p><button @click="play">{{ t('Retry loading the video') }}</button></div>
               <p v-if="details.type === 'series' && !episodes.length && !loading" class="muted">{{ t('No episodes are available with this voiceover.') }}</p>
             </div>
           </div>
           <section v-if="details.type === 'series' && seasons.length" class="detail-episodes" :aria-label="t('Choose an episode')">
             <div class="detail-episodes-heading"><h2>{{ t('Episodes') }}</h2><TvSelect :label="t('Season')" :model-value="selectedSeason" :disabled="loading || playStarting" :options="seasons.map(item => ({ value: item, label: t('Season {n}', { n: item }) }))" @update:model-value="selectedSeason = Number($event)" @change="changeSeason" /><span class="detail-episode-count">{{ episodes.length }}</span></div>
-            <div class="episode-grid"><button v-for="item in episodes" :key="item.episode" :data-nav-id="`episode-${item.season}-${item.episode}`" :class="{ selected: selectedEpisode === item.episode }" :aria-label="t(item.watched ? 'Episode {n}, watched' : 'Episode {n}', { n: item.episode })" :aria-pressed="selectedEpisode === item.episode" :disabled="loading || playStarting" @click="selectedEpisode = item.episode" @keydown.down="focusSchedule"><span class="episode-number">{{ String(item.episode).padStart(2, '0') }}</span><span class="episode-name">{{ siteText(item.title) || t('Episode {n}', { n: item.episode }) }}</span><span v-if="item.watched" class="episode-watched">{{ t('Watched') }}</span></button></div>
+            <div class="episode-grid"><button v-for="item in episodes" :key="item.episode" :data-nav-id="`episode-${item.season}-${item.episode}`" :class="{ selected: selectedEpisode === item.episode }" :aria-label="t(item.watched ? 'Episode {n}, watched' : 'Episode {n}', { n: item.episode })" :aria-pressed="selectedEpisode === item.episode" :disabled="loading || playStarting" @click="selectedEpisode = item.episode" @keydown.down="leaveEpisodes"><span class="episode-number">{{ String(item.episode).padStart(2, '0') }}</span><span class="episode-name">{{ siteText(item.title) || t('Episode {n}', { n: item.episode }) }}</span><span v-if="item.watched" class="episode-watched">{{ t('Watched') }}</span></button></div>
           </section>
           <section v-if="details.type === 'series' && orderedScheduleEpisodes.length" class="detail-schedule" role="region" :aria-label="t('Release schedule')">
             <div class="detail-extra-heading"><div><p class="eyebrow">{{ t('HDREZKA SCHEDULE') }}</p><h2>{{ t('Release schedule') }}</h2></div><TvSelect v-if="scheduleSeasons.length > 1" :label="t('Schedule season')" :model-value="selectedScheduleSeason || scheduleSeasons[0] || 1" :options="scheduleSeasons.map(item => ({ value: item, label: t('Season {n}', { n: item }) }))" @update:model-value="changeScheduleSeason" /></div>

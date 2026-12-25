@@ -87,6 +87,7 @@ Open `http://127.0.0.1:5173`. Fixture mode uses demo data only (login `demo@exam
 | --- | --- |
 | `npm test` | Unit tests |
 | `npm run test:e2e` | Browser tests against the fixture service |
+| `npx playwright test request-budget` | Counts what each action asks the site for, against a fake site, and fails if it is more than it should be. Part of `test:e2e`; `npm test` has a quick one for a whole episode |
 | `npm run build` | Type check and build |
 | `npm run package:ipk` | Build the IPK for webOS 24 and newer into `artifacts/` |
 | `npm run package:older` | Build the IPK for webOS 5 to 23 into `artifacts/` |

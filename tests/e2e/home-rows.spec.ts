@@ -1,4 +1,5 @@
 import { expect, test, type Page } from '@playwright/test'
+import { closePlayer } from './close-player'
 
 const backend = 'http://127.0.0.1:5174'
 let methods: string[]
@@ -18,14 +19,47 @@ async function login(page: Page) {
   await expect(page.locator('[data-nav-id="soon-200"]')).toBeVisible()
 }
 
-test('going back to Home asks again only for the rows of the account', async ({ page }) => {
+test('going back to Home asks for nothing, and after a video only for Continue watching', async ({ page }) => {
   await login(page)
   await page.locator('[data-nav-id="popular-200"]').click()
   await expect(page.locator('[data-nav-id="detail-play"]')).toBeEnabled()
   methods = []
   await page.keyboard.press('Escape')
   await expect(page.locator('[data-nav-id="popular-200"]')).toBeFocused()
-  await expect.poll(() => [...methods].sort()).toEqual(['bookmarks', 'continueWatching'])
+  await page.waitForTimeout(300)
+  expect(methods).toEqual([])
+  await page.locator('[data-nav-id="new-100"]').click()
+  await page.locator('[data-nav-id="detail-play"]').click()
+  await expect.poll(() => page.locator('video').evaluate(video => (video as HTMLVideoElement).readyState)).toBeGreaterThanOrEqual(2)
+  await closePlayer(page)
+  methods = []
+  await page.keyboard.press('Escape')
+  await expect(page.locator('[data-nav-id="new-100"]')).toBeFocused()
+  await expect.poll(() => methods).toEqual(['continueWatching'])
+})
+
+test('the catalog rows are kept for the next start of the app, but not for another mirror', async ({ page }) => {
+  await login(page)
+  methods = []
+  await page.reload()
+  await expect(page.locator('[data-nav-id="soon-200"]')).toBeVisible()
+  await expect.poll(() => [...methods].sort()).toEqual(['bookmarks', 'catalog', 'continueWatching', 'status'])
+  await page.evaluate(() => { const kept = JSON.parse(localStorage.getItem('rezka.shelves')!); localStorage.setItem('rezka.shelves', JSON.stringify({ ...kept, mirror: 'https://rezka.ag' })) })
+  methods = []
+  await page.reload()
+  await expect(page.locator('[data-nav-id="soon-200"]')).toBeVisible()
+  await expect.poll(() => methods.filter(method => method === 'catalog').length).toBe(4)
+})
+
+test('looking at titles and episodes asks for no video until Watch', async ({ page }) => {
+  await login(page)
+  await page.locator('[data-nav-id="new-100"]').click()
+  for (const episode of [2, 3, 1]) await page.locator(`[data-nav-id="episode-1-${episode}"]`).click()
+  await page.waitForTimeout(300)
+  expect(methods).not.toContain('streams')
+  await page.locator('[data-nav-id="detail-play"]').click()
+  await expect(page.locator('video')).toBeVisible()
+  expect(methods.filter(method => method === 'streams')).toHaveLength(1)
 })
 
 test('a series being watched opens at its episode from any row', async ({ page, request }) => {

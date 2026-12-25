@@ -57,6 +57,8 @@ function gridTarget(active: HTMLElement, key: string) {
   const columns = Math.max(1, getComputedStyle(grid).gridTemplateColumns.trim().split(/\s+/).filter(Boolean).length);
   const horizontal = key === 'ArrowLeft' || key === 'ArrowRight';
   const targetIndex = index + (key === 'ArrowLeft' ? -1 : key === 'ArrowRight' ? 1 : key === 'ArrowUp' ? -columns : columns);
+  // A last row that is too short to reach this column is still the next row.
+  if (key === 'ArrowDown' && targetIndex >= items.length && Math.floor(index / columns) < Math.floor((items.length - 1) / columns)) return items[items.length - 1];
   if (targetIndex < 0 || targetIndex >= items.length || horizontal && Math.floor(index / columns) !== Math.floor(targetIndex / columns)) return;
   return items[targetIndex];
 }

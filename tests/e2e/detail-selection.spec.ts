@@ -134,15 +134,14 @@ test('card owns episode and voice while the player owns subtitles', async ({ pag
   await chooseTvOption(page, page.getByRole('combobox', { name: 'Voiceover', exact: true }), '2')
   await expect(page.locator('[data-nav-id="episode-1-2"]')).toHaveAttribute('aria-pressed', 'true')
   await expect(page.getByRole('combobox', { name: 'Subtitles', exact: true })).toHaveCount(0)
-  await expect.poll(() => requests.at(-1)?.translatorId).toBe('2')
-  expect(requests.at(-1)).toMatchObject({ id: '100', translatorId: '2', season: 1, episode: 2 })
-  const before = requests.length
+  expect(requests).toEqual([])
   await page.locator('[data-nav-id="detail-play"]').click()
   await expect.poll(() => page.locator('video').evaluate(v => (v as HTMLVideoElement).readyState)).toBeGreaterThanOrEqual(2)
   const subtitles = page.locator('.player').getByRole('combobox', { name: 'Subtitles', exact: true })
   await chooseTvOption(page, subtitles, 'ru')
   await expect.poll(() => page.locator('video').evaluate(element => element.textTracks[0]?.mode)).toBe('hidden')
-  expect(requests).toHaveLength(before)
+  expect(requests).toHaveLength(1)
+  expect(requests[0]).toMatchObject({ id: '100', translatorId: '2', season: 1, episode: 2 })
   await expect(page.locator('.player').getByRole('combobox', { name: /Voiceover|Season|Episode/ })).toHaveCount(0)
   await expect(subtitles).toHaveAttribute('data-value', 'ru')
 })
@@ -165,12 +164,16 @@ test('late subtitle metadata cannot overwrite a newer episode and a failed sourc
       await route.fulfill({ json: { returnValue: false, errorCode: 'NETWORK_ERROR', errorText: 'Нет связи с источником', retryable: true } })
     } else await route.continue()
   })
-  await detail(page); await started
-  await page.locator('[data-nav-id="episode-1-2"]').click()
-  await expect(page.getByRole('button', { name: 'Retry loading the video' })).toBeVisible()
+  await detail(page)
+  const play = page.locator('[data-nav-id="detail-play"]')
+  await play.click(); await started
+  // A click cannot reach an episode while its video is being prepared, so this is a change from outside.
+  await page.locator('[data-nav-id="episode-1-2"]').evaluate((button: HTMLButtonElement) => { button.disabled = false; button.click() })
+  await expect(play).toBeEnabled()
+  await play.click()
+  await expect(page.getByRole('button', { name: 'Retry loading the video' })).toBeFocused()
   release(); fail = false
-  await page.getByRole('button', { name: 'Retry loading the video' }).click()
-  await page.locator('[data-nav-id="detail-play"]').click()
+  await page.keyboard.press('Enter')
   await expect.poll(() => page.locator('video').evaluate(v => (v as HTMLVideoElement).readyState)).toBeGreaterThanOrEqual(2)
   await page.getByRole('combobox', { name: 'Subtitles', exact: true }).click()
   await expect(page.getByRole('option', { name: 'Русские', exact: true })).toBeVisible()
@@ -223,6 +226,24 @@ test('an explicit episode zero remains selectable and reaches the player', async
   await expect.poll(() => page.locator('video').evaluate(v => (v as HTMLVideoElement).readyState)).toBeGreaterThanOrEqual(2)
   await expect(page.locator('.player-heading')).toContainText('Episode 0')
   expect(await page.locator('video').evaluate(v => (v as HTMLVideoElement).currentTime)).toBeLessThan(10)
+})
+
+for (const count of [18, 14]) test(`Down goes through every row of ${count} episodes before it leaves them`, async ({ page }) => {
+  await page.route('**/api/rpc', async route => {
+    if (route.request().postDataJSON().method !== 'details') return route.continue()
+    const response = await route.fetch(), json = await response.json()
+    json.result.episodes = Array.from({ length: count }, (_, index) => ({ season: 1, episode: index + 1, title: `Episode ${index + 1}` }))
+    json.result.schedule = Array.from({ length: 5 }, (_, index) => ({ season: 1, episode: index + 1, title: 'x', state: 'aired' }))
+    await route.fulfill({ json })
+  })
+  await detail(page)
+  const episode = (number: number) => page.locator(`[data-nav-id="episode-1-${number}"]`)
+  await episode(5).focus()
+  await page.keyboard.press('ArrowDown'); await expect(episode(11)).toBeFocused()
+  await page.keyboard.press('ArrowDown'); await expect(episode(Math.min(17, count))).toBeFocused()
+  await page.keyboard.press('ArrowDown'); await expect(page.locator('.schedule-toggle')).toBeFocused()
+  await episode(8).focus()
+  await page.keyboard.press('ArrowUp'); await expect(episode(2)).toBeFocused()
 })
 
 test('long detail metadata wraps inside the content area without horizontal scrolling', async ({ page }) => {
