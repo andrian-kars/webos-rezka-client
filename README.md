@@ -21,6 +21,7 @@
 ## Features
 
 - Catalog by genre and order, the site's collections, search with suggestions and filters, and film and series pages with trailers, ratings, franchises and release schedules.
+- The best films of all time by IMDb rating, as an order in Popular and Films. The list costs the site nothing; it is asked only for the film you open.
 - Cast and directors, each with all their titles on one screen.
 - No Russian or Soviet titles outside your own bookmarks and Continue watching.
 - New episodes from the last week, of your own series or of all, and bookmark lists that you can create, rename and delete.
@@ -113,6 +114,7 @@ The tag's build makes a release with the IPK and the files for Homebrew Channel.
 - The password is held in memory only while signing in.
 - Session cookies and watch positions stay on the TV, in the app's own storage, or in `.state/` during development.
 - There is no telemetry, analytics or server of ours. Once a day the app asks GitHub for its latest version; Settings can turn that off.
+- The IMDb list comes from a public file on GitHub that is made from IMDb's data, at most once a week and only when you open it.
 - To translate, the app sends the site's titles, descriptions, names and comments that are on the screen to Google Translate, and titles with their years to Wikidata, and loads original posters from metahub.space. They see your IP address, but not your account or what you type. With "Translate from Russian" off in Settings none of them is contacted.
 - The app contacts the chosen HDRezka mirror over HTTPS and the media and subtitle hosts it names. YouTube is loaded only when you open a trailer.
 - Redirects, TLS, response sizes and subtitle addresses are checked, and private addresses are blocked.

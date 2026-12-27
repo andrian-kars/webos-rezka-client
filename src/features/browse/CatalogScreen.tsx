@@ -1,25 +1,29 @@
-import type { CatalogSort } from '../../api/types';
 import { useRouter } from '../../app/router';
 import { TvSelect } from '../../components/TvSelect';
 import { useT } from '../../i18n/i18n';
 import { CardList } from './CardList';
 import { changeList } from './cards';
-import { genreOptions, sortOptions, yearOptions } from './categories';
+import { genreOptions, type Sort, sortOptions, yearOptions } from './categories';
 
 export function CatalogScreen() {
   const t = useT();
   const route = useRouter((state) => state.route);
   const { category, genre = '', sort = 'new', year = 0 } = route;
 
-  const changeSort = (value: CatalogSort) => {
-    // Only the best titles can be chosen by year.
-    void changeList({ ...route, sort: value, year: value === 'best' ? route.year : undefined });
+  const changeSort = (value: Sort) => {
+    // Only the best titles can be chosen by year, and the IMDb list has no genres.
+    void changeList({
+      ...route,
+      sort: value,
+      year: value === 'best' ? route.year : undefined,
+      genre: value === 'imdb' ? undefined : route.genre,
+    });
   };
 
   return (
     <>
       <div className="bookmarks-toolbar catalog-toolbar" data-focus="row">
-        {category && (
+        {category && sort !== 'imdb' && (
           <TvSelect
             label={t('Genre')}
             value={genre}
@@ -30,7 +34,7 @@ export function CatalogScreen() {
         <TvSelect
           label={t('Sort by')}
           value={sort}
-          options={sortOptions(!!category)}
+          options={sortOptions(route)}
           onChange={changeSort}
         />
         {sort === 'best' && (

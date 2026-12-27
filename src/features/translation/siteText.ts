@@ -454,7 +454,8 @@ export function siteTitle(item: Titled): string {
   const title = shortTitle(item.title),
     original = item.originalTitle && shortTitle(item.originalTitle),
     name = nameOf(item);
-  if (!isForeign(title)) return title;
+  // The IMDb list has English titles, which may have an official Ukrainian one.
+  if (!isForeign(title)) return (item.imdb && name?.[currentLanguage()]) || title;
   if (currentLanguage() === 'en' && isLatin(original)) return original!;
   const official = name?.[currentLanguage()];
   if (official) return official;

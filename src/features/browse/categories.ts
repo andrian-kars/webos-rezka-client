@@ -1,4 +1,4 @@
-import type { CatalogSort } from '../../api/types';
+import type { Route } from '../../app/routes';
 import genreData from '../../data/genres.json';
 import { currentLanguage, t } from '../../i18n/i18n';
 
@@ -24,13 +24,16 @@ export function genreOptions(category: string | undefined) {
   return [{ value: '', label: t('All genres') }, ...genres];
 }
 
-export function sortOptions(hasBest: boolean): { value: CatalogSort; label: string }[] {
+export type Sort = NonNullable<Route['sort']>;
+export function sortOptions({ category, collection }: Route): { value: Sort; label: string }[] {
+  const hasTop = !collection && (!category || category === 'films');
   return [
     { value: 'new', label: t('Recently added') },
     { value: 'popular', label: t('Popular') },
+    ...(hasTop ? [{ value: 'imdb' as const, label: t('Best of all time (IMDb)') }] : []),
     { value: 'watching', label: t('Watching now') },
     { value: 'soon', label: t('Coming soon') },
-    ...(hasBest ? [{ value: 'best' as const, label: t('Best') }] : []),
+    ...(category ? [{ value: 'best' as const, label: t('Best') }] : []),
   ];
 }
 

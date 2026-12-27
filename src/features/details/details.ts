@@ -1,14 +1,16 @@
 import { api } from '../../api/client';
 import type { Details } from '../../api/types';
 import { beginRequest, type ScreenRequest, useScreen } from '../../app/request';
-import { currentRoute, type Screen } from '../../app/router';
+import { currentRoute, replaceRoute, type Screen } from '../../app/router';
 import { focusItem } from '../../focus';
 import { afterRender } from '../../lib/afterRender';
 import { errorText } from '../../lib/text';
+import { findOnSite } from '../browse/topFilms';
 import { nearEnd, nextEpisode } from '../player/playback';
 import { offeredVoiceovers, selectVoiceover } from '../player/voiceovers';
 import { currentPreferences, updatePreferences } from '../preferences/preferences';
 import { type DetailsState, useDetails } from './detailsStore';
+import { introduce } from './open';
 
 const { getState: state, setState: setDetails } = useDetails;
 
@@ -36,6 +38,16 @@ function firstEpisode({ episodes }: Details, keepsEpisode: boolean) {
   return next ?? found ?? episodes.find((item) => !item.watched) ?? episodes.at(0);
 }
 
+/** A film from the IMDb list has no address yet. Once found, it is a title like any other. */
+async function findAddress({ signal, isCurrent }: ScreenRequest) {
+  const { url, imdb, title } = currentRoute();
+  if (url || !imdb) return;
+  const found = await findOnSite(imdb, signal);
+  if (!isCurrent()) return;
+  replaceRoute({ name: 'details', title, url: found.url });
+  introduce(found);
+}
+
 type LoadOptions = { translatorId?: string; keepsEpisode?: boolean };
 
 async function loadDetails(
@@ -50,6 +62,8 @@ async function loadDetails(
       { signal: request.signal },
     );
   try {
+    await findAddress(request);
+    if (!request.isCurrent()) return;
     let details = await load(translatorId);
     if (!request.isCurrent()) return;
     const chosen = translatorId ?? firstVoiceover(details);

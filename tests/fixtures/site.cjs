@@ -45,7 +45,7 @@ function createSite({ idleMs = 1000 } = {}) {
     if (at === '/collections/') return wrap('<div class="b-content__collections_list"><div class="b-content__collections_item"><a class="title" href="/collections/1-abc/">Coll</a></div></div>');
     if (at.startsWith('/search/')) return wrap(list([100, 101, 102]));
     if (/^\/(films|series|cartoons|animation)\//.test(at)) return wrap(list(numbers(1000 + perPage * page), page < 9 ? `/page/${page + 1}/` : ''));
-    if (at === '/engine/ajax/search.php') return `<ul class="b-search__section_list"><li><a href="${address(100)}"><span class="enty">Title 100</span> (Title, 2020)</a></li></ul>`;
+    if (at === '/engine/ajax/search.php') return `<ul class="b-search__section_list"><li><a href="${address(100)}"><span class="enty">Title 100</span> (Title, 2020)</a></li><li><a href="${mirror}/films/drama/190-film-1-1950.html"><span class="enty">Фільм</span> (Film 1, 1950)</a></li></ul>`;
     if (at === '/ajax/get_cdn_series/') return JSON.stringify(form.get('action') === 'get_episodes'
       ? { success: true, seasons: '<li class="b-simple_season__item" data-tab_id="1">S</li>', episodes: episodeList }
       : { success: true, url: '[1080p]https://cdn.example.test/v.mp4', subtitle: false });

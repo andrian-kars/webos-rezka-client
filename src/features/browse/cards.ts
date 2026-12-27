@@ -9,6 +9,7 @@ import { errorText } from '../../lib/text';
 import { noteBookmarks } from '../bookmarks/knownBookmarks';
 import { isFiltering, useSearch } from '../search/searchStore';
 import { onAccountChange } from '../session/sessionStore';
+import { topFilmsPage } from './topFilms';
 
 /** A long list keeps every card, so it has to end somewhere. */
 export const MAX_CARDS = 1000;
@@ -74,6 +75,7 @@ function fetchPage(route: Route, page: number, signal: AbortSignal): Promise<Pag
       return api.call('collections', { page }, { signal });
     default: {
       const { collection, category, genre, year, sort = 'new' } = route;
+      if (sort === 'imdb') return topFilmsPage(page, signal);
       const place = collection ? { collection } : { category };
       const filters = { ...(genre ? { genre } : {}), ...(year ? { year } : {}) };
       return api.call('catalog', { ...place, ...filters, page, sort }, { signal });

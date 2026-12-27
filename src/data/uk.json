@@ -483,5 +483,8 @@
   "Ends at {time}": "Закінчиться о {time}",
   "The last pages had only titles that are hidden here.": "Останні сторінки мали лише назви, які тут приховано.",
   "Look further": "Шукати далі",
-  "End of the list": "Кінець списку"
+  "End of the list": "Кінець списку",
+  "Best of all time (IMDb)": "Найкращі за всі часи (IMDb)",
+  "The IMDb list could not be loaded.": "Не вдалося завантажити список IMDb.",
+  "This film was not found on the site.": "Цей фільм не знайдено на сайті."
 }

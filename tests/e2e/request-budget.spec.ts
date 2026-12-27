@@ -2,6 +2,7 @@ import { expect, test as base, type Page } from '@playwright/test'
 import { readFileSync } from 'node:fs'
 import { createRequire } from 'node:module'
 import { closePlayer } from './close-player'
+import { chooseTvOption } from './tv-select'
 
 // The real app and the real TV service against a fake site. Each action has the most requests it may cost.
 // If a change needs a higher number, make sure the site really has to be asked before raising it.
@@ -104,6 +105,21 @@ test.describe('a series with a Ukrainian voiceover', () => {
     await tv.costs('close the player', 3, () => closePlayer(page))
     await tv.costs('go back to Home and open it again', 1, async () => { await page.keyboard.press('Escape'); await item(page, 'new-220').click(); await expect(item(page, 'detail-play')).toBeEnabled() })
   })
+})
+
+test('the IMDb list costs nothing, and a film from it one search more than another title', async ({ page, tv }) => {
+  const films = Array.from({ length: 120 }, (_, index) => ({ imdbId: `tt${1000000 + index}`, titulo: `Film ${index + 1}`, ano: 1950, notaImdb: 9 }))
+  await page.route('https://raw.githubusercontent.com/**', route => route.fulfill({ headers: { 'access-control-allow-origin': '*' }, body: JSON.stringify(films) }))
+  await tv.costs('open the app', 7, async () => { await page.goto('/'); await expect(item(page, 'all-popular')).toBeAttached() })
+  await tv.costs('open Popular', 1, () => item(page, 'all-popular').click())
+  await tv.costs('sort by IMDb and go through the list', 0, async () => {
+    await chooseTvOption(page, page.getByRole('combobox', { name: 'Sort by', exact: true }), 'imdb')
+    await expect(item(page, 'catalog-tt1000000')).toBeVisible()
+    await expect.poll(async () => { await page.keyboard.press('ArrowDown'); return page.locator('.poster-grid .poster-card').count() }, { intervals: [100], timeout: 15000 }).toBe(120)
+  })
+  const open = async () => { await item(page, 'catalog-tt1000000').click(); await expect(item(page, 'detail-play')).toBeVisible() }
+  await tv.costs('open a film', 2, open, ['POST /engine/ajax/search.php'])
+  await tv.costs('open it again', 1, async () => { await page.keyboard.press('Escape'); await open() })
 })
 
 // The service reuses a page it loaded moments ago, but only until the TV stops it.
