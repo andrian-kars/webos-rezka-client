@@ -1,0 +1,188 @@
+/*
+ * One thing on the screen is bright: what has the focus. Everything else stays dark, and the accent
+ * colour only marks what is chosen.
+ */
+:root {
+  --text: #f2f3f3;
+  --muted: #a5abb2;
+  --accent: #d3e9b4;
+  --page: #101216;
+  --surface: #1c2026;
+  --surface-raised: #262b32;
+  --line: #343a42;
+  --focus: #f4f5f7;
+  --focus-text: #14171b;
+  font-family: Arial, sans-serif;
+  font-size: clamp(16px, 1.25vw, 25px);
+  font-synthesis: none;
+  color: var(--text);
+  background: var(--page);
+  color-scheme: dark;
+}
+* {
+  box-sizing: border-box;
+  scrollbar-width: none;
+}
+*::-webkit-scrollbar {
+  display: none;
+  width: 0;
+  height: 0;
+}
+body {
+  margin: 0;
+}
+h1,
+h2,
+h3,
+p {
+  margin: 0;
+}
+h1 {
+  font-size: 2rem;
+  line-height: 1.18;
+  font-weight: 650;
+  letter-spacing: -0.04rem;
+}
+h2 {
+  font-size: 1.35rem;
+  font-weight: 620;
+  line-height: 1.25;
+}
+h3 {
+  font-size: 1rem;
+}
+p {
+  line-height: 1.55;
+}
+.app-icon {
+  width: 1.2em;
+  height: 1.2em;
+  display: inline-block;
+  flex: none;
+  vertical-align: middle;
+}
+.muted {
+  color: var(--muted);
+}
+.eyebrow {
+  font-size: 0.58rem;
+  letter-spacing: 0.16em;
+  font-weight: 750;
+  color: var(--muted);
+  margin-bottom: 0.7rem;
+}
+.fine-print {
+  color: var(--muted);
+  font-size: 0.7rem;
+  line-height: 1.5;
+}
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
+}
+.error-text {
+  color: #ffb2a7;
+}
+.error-box,
+.warning-strip {
+  padding: 1rem 1.1rem;
+  border: 1px solid #775142;
+  background: #30241f;
+  border-radius: 0.7rem;
+  color: #f7ccb6;
+}
+.error-box {
+  margin: 1rem 0;
+}
+.error-box button {
+  margin-top: 0.7rem;
+}
+.warning-strip {
+  font-size: 0.76rem;
+  margin-bottom: 1rem;
+  line-height: 1.5;
+}
+.empty-message {
+  color: var(--muted);
+  font-size: 0.9rem;
+  padding: 1.4rem 0;
+}
+.fixture-banner {
+  position: fixed;
+  inset: 0 0 auto 0;
+  z-index: 100;
+  background: #d7a727;
+  color: #241b04;
+  text-align: center;
+  font-size: 0.6rem;
+  font-weight: 800;
+  letter-spacing: 0.07em;
+  padding: 0.3rem;
+  pointer-events: none;
+}
+
+/* Loading shapes share the classes of what they stand for, and never take the focus. */
+.skeleton-block {
+  display: block;
+  background: #272d33;
+  border-radius: 0.3rem;
+  animation: skeleton-pulse 1.8s ease-in-out infinite;
+}
+.skeleton-line {
+  height: 0.9em;
+  width: 100%;
+}
+.skeleton-short {
+  width: 55%;
+}
+.skeleton-heading {
+  height: 1.65rem;
+  width: 75%;
+  max-width: 18rem;
+}
+.skeleton-title {
+  height: 2.65rem;
+  width: 85%;
+}
+.skeleton-copy {
+  margin-bottom: 0.55rem;
+}
+.skeleton-action {
+  width: 13rem;
+  height: 3.1rem;
+}
+.skeleton-select {
+  height: 2.7rem;
+  margin-top: 0.5rem;
+}
+.skeleton-card {
+  min-width: 0;
+}
+.skeleton-card .poster-title,
+.skeleton-card .poster-meta {
+  height: 1lh;
+}
+@keyframes skeleton-pulse {
+  0%,
+  100% {
+    opacity: 0.55;
+  }
+  50% {
+    opacity: 0.85;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation: none !important;
+    transition: none !important;
+  }
+}

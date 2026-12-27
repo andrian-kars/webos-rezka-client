@@ -1,7 +1,7 @@
+import { backend } from './servers'
 import { test, expect, type Page } from '@playwright/test'
 import { chooseTvOption } from './tv-select'
 import { closePlayer } from './close-player'
-const backend = 'http://127.0.0.1:5174'
 async function openPaused(page: Page) {
   await page.route('**/api/rpc', async route => {
     if (route.request().postDataJSON().method === 'progress') await route.fulfill({ json: { returnValue: true, result: null } })
@@ -277,6 +277,8 @@ test('a delayed earlier stream retry cannot replace the latest retry source', as
   let release!: () => void, started!: () => void
   const gate = new Promise<void>(resolve => { release = resolve })
   const firstStarted = new Promise<void>(resolve => { started = resolve })
+  let answer!: () => void
+  const answered = new Promise<void>(resolve => { answer = resolve })
   let retries = 0
   await page.route('**/api/rpc', async route => {
     const { method, params } = route.request().postDataJSON()
@@ -284,14 +286,15 @@ test('a delayed earlier stream retry cannot replace the latest retry source', as
     const order = ++retries
     if (order === 1) { started(); await gate }
     const tag = order === 1 ? 'old' : 'new'
-    await route.fulfill({ headers: { 'Content-Type': 'application/json', 'X-Test-Retry': tag }, json: { returnValue: true, result: { translatorId: params.translatorId, season: params.season, episode: params.episode, variants: [{ id: tag, label: '720p', height: 720, mime: 'video/mp4', url: `/api/test-video?retry=${tag}` }], subtitles: [] } } })
+    // By then the app has given the first request up.
+    await route.fulfill({ json: { returnValue: true, result: { translatorId: params.translatorId, season: params.season, episode: params.episode, variants: [{ id: tag, label: '720p', height: 720, mime: 'video/mp4', url: `/api/test-video?retry=${tag}` }], subtitles: [] } } }).catch(() => {})
+    if (order === 1) answer()
   })
   await page.locator('video').dispatchEvent('error', { bubbles: false })
   const retry = page.getByRole('button', { name: 'Load again', exact: true })
   await retry.click(); await firstStarted; await retry.click()
   await expect(page.locator('video')).toHaveAttribute('src', '/api/test-video?retry=new')
-  const older = page.waitForResponse(response => response.headers()['x-test-retry'] === 'old')
-  release(); await older
+  release(); await answered
   await page.evaluate(async () => { await new Promise(requestAnimationFrame); await new Promise(requestAnimationFrame) })
   await expect(page.locator('video')).toHaveAttribute('src', '/api/test-video?retry=new')
 })

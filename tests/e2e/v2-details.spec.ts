@@ -1,7 +1,7 @@
+import { backend } from './servers'
 import { expect, test, type Locator, type Page, type Route } from '@playwright/test'
 import { chooseTvOption } from './tv-select'
 
-const backend = 'http://127.0.0.1:5174'
 const gladiatorUrl = 'https://hdrezka-home.tv/films/action/757-gladiator-2000.html'
 const walkingDeadUrl = 'https://hdrezka-home.tv/series/horror/76-hodyachie-mertvecy-2010-latest.html'
 const pittUrl = 'https://hdrezka-home.tv/series/drama/76523-bolnica-pitt-2025-latest.html'
@@ -426,7 +426,7 @@ test('person filmography is grouped and Back restores both card focus and horizo
   await expect.poll(() => horizontalScroll(actor)).toBeGreaterThan(500)
   const castScroll = await horizontalScroll(actor)
   expect(castScroll).toBeGreaterThan(0)
-  await actor.click()
+  await page.keyboard.press('Enter')
 
   await expect(page.getByRole('heading', { name: 'Свен-Оле Торсен', exact: true })).toBeVisible()
   await expect(page.getByRole('img', { name: 'Свен-Оле Торсен', exact: true })).toBeVisible()

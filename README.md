@@ -25,13 +25,13 @@
 - No Russian or Soviet titles outside your own bookmarks and Continue watching.
 - New episodes from the last week, of your own series or of all, and bookmark lists that you can create, rename and delete.
 - Comments on film and series pages, closed until you open them, with spoilers hidden.
-- Voiceover, season and episode selection before playback starts.
+- Voiceover, season and episode selection before playback starts. The Ukrainian voiceovers and the original are listed; the others only for a title without a Ukrainian one.
 - Quality up to 4K where the site and your account provide it. The site's files are SDR.
 - Playback that goes on from where you stopped, also after the TV closed the app behind another one.
 - A picture of any moment as you move along the timeline, where the site has them.
 - A button for the next episode during the credits, and the time the film or episode ends.
 - Subtitles with adjustable size and position, playback speed, screen formats, accelerating seek and automatic next episode.
-- A TV layout: a menu of icons that opens when you reach it, a soft backdrop from the poster in focus, a poster in focus that comes forward, long titles that scroll, and Home rows that always stop at the same place.
+- A TV layout: a menu of icons that opens when you reach it, a soft backdrop from the poster in focus, one bright mark for what has the focus, long titles that scroll, and Home rows that always stop at the same place.
 - Control with arrows, OK and Back, or the Magic Remote pointer.
 - Settings for language, mirror, default quality, cards per row, the backdrop and a clock.
 - A notice when a new version is published.
@@ -78,15 +78,20 @@ You need Node.js 20.19 or newer. The TV runs the service on an older Node.js, so
 ```sh
 npm ci
 npm ci --ignore-scripts --omit=dev --prefix service
-npm run dev -- --fixture
+npm run dev
 ```
 
-Open `http://127.0.0.1:5173`. Fixture mode uses demo data only (login `demo@example.test`, password `demo-only`) and needs Google Chrome, which makes a test video on the first run.
+Open `http://127.0.0.1:5173`. It shows demo data only (login `demo@example.test`, password `demo-only`), and nothing is sent to the site. The first run needs Google Chrome, which makes a test video.
+
+The site blocks the address behind automated requests, so nothing here contacts it unless asked: `npm run dev:live` does, and the tests cannot.
+
+The app is React with Zustand stores. `src/app` has the frame of the screens and the routing, `src/features` one folder per feature, and `src/focus` moves the focus: the page marks its rows, lists and grids with `data-focus`, as described in `src/focus/groups.ts`.
 
 | Command | What it does |
 | --- | --- |
 | `npm test` | Unit tests |
-| `npm run test:e2e` | Browser tests against the fixture service |
+| `npm run lint` | ESLint and Prettier; `npm run format` formats the code |
+| `npm run test:e2e` | Browser tests against the demo service, several at a time |
 | `npx playwright test request-budget` | Counts what each action asks the site for, against a fake site, and fails if it is more than it should be. Part of `test:e2e`; `npm test` has a quick one for a whole episode |
 | `npm run build` | Type check and build |
 | `npm run package:ipk` | Build the IPK for webOS 24 and newer into `artifacts/` |

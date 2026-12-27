@@ -1,6 +1,6 @@
+import { backend } from './servers'
 import { expect, test, type Page } from '@playwright/test'
 
-const backend = 'http://127.0.0.1:5174'
 let methods: string[]
 test.beforeEach(async ({ page, request }) => {
   await request.post(backend + '/api/test/reset')

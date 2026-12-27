@@ -1,3 +1,4 @@
+import { backend } from './servers'
 import { test, expect, type Page } from '@playwright/test'
 
 async function openQualityPopup(page: Page) {
@@ -19,7 +20,7 @@ async function openQualityPopup(page: Page) {
   await page.locator('.player').getByRole('combobox', { name: 'Quality', exact: true }).click()
   await expect(page.getByRole('dialog', { name: 'Quality', exact: true })).toBeVisible()
 }
-test.beforeEach(async ({ request }) => { await request.post('http://127.0.0.1:5174/api/test/reset') })
+test.beforeEach(async ({ request }) => { await request.post(`${backend}/api/test/reset`) })
 
 for (const event of ['loadedmetadata', 'ended']) {
   test(`${event} preserves popup focus and Back closes only the selector`, async ({ page }) => {

@@ -1,9 +1,9 @@
+import { backend } from './servers'
 import { test, expect, type Page } from '@playwright/test'
 import { chooseTvOption } from './tv-select'
 import { closePlayer } from './close-player'
 import { later } from './later'
 
-const backend = 'http://127.0.0.1:5174'
 const series = { id: '100', url: 'https://hdrezka-home.tv/series/100-test.html', title: 'Тестовый сериал', type: 'series' }
 const movie = { id: '200', url: 'https://hdrezka-home.tv/films/200-test.html', title: 'Тестовый фильм', type: 'movie' }
 async function login(page: Page) {
@@ -293,9 +293,10 @@ for (const destination of ['home', 'bookmarks'] as const) {
     await page.getByRole('button', { name: destination === 'home' ? 'Add' : 'Remove from list', exact: true }).click()
     await started
     await page.keyboard.press('Escape'); await later(page, 31)
-    const oldListLoaded = page.waitForResponse(response => response.url().endsWith('/api/rpc') && response.request().postDataJSON().method === 'bookmarks')
+    // Home asks for its row again after half an hour; the Bookmarks screen shows what it had.
+    const loaded = destination === 'home' ? page.waitForResponse(response => response.url().endsWith('/api/rpc') && response.request().postDataJSON().method === 'bookmarks') : undefined
     await page.keyboard.press('Escape')
-    await oldListLoaded
+    await loaded
     await expect(page.locator('.loading-line')).toHaveCount(0)
     await expect(page.locator('[data-nav-id="bookmarks-100"]')).toBeVisible()
     releaseMutation()

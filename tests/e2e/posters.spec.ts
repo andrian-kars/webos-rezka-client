@@ -1,6 +1,6 @@
+import { backend } from './servers'
 import { expect, test, type Page } from '@playwright/test'
 
-const backend = 'http://127.0.0.1:5174'
 test.beforeEach(async ({ request }) => { await request.post(backend + '/api/test/reset') })
 const film = (id: number) => ({ id: String(id), title: `Film ${id}`, url: `https://hdrezka-home.tv/films/drama/${id}-x.html`, type: 'movie' })
 const reply = (result: unknown) => ({ json: { returnValue: true, result } })
@@ -11,11 +11,14 @@ test('each row on Home opens in full', async ({ page }) => {
   await page.goto('/')
   const all = page.locator('[data-nav-id="all-popular"]')
   await page.locator('[data-nav-id="popular-100"]').focus()
-  await page.keyboard.press('ArrowUp'); await expect(all).toBeFocused()
-  await page.keyboard.press('ArrowDown'); await expect(page.locator('[data-nav-id="popular-100"]')).toBeFocused()
-  await page.keyboard.press('ArrowUp'); await page.keyboard.press('ArrowUp')
+  // It is the last thing in the row, so it never stands in the way of Up and Down.
+  const count = await page.locator('[data-nav-id^="popular-"]').count()
+  for (let index = 0; index < count; index++) await page.keyboard.press('ArrowRight')
+  await expect(all).toBeFocused()
+  await page.locator('[data-nav-id="popular-100"]').focus()
+  await page.keyboard.press('ArrowUp')
   await expect(page.locator('[data-nav-id="new-100"]')).toBeFocused()
-  await page.keyboard.press('ArrowUp'); await page.keyboard.press('ArrowUp')
+  await page.keyboard.press('ArrowUp')
   await expect(page.locator('[data-nav-id="nav-home"]')).toBeFocused()
   asked.length = 0
   await all.click()

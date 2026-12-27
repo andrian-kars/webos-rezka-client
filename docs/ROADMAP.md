@@ -75,7 +75,7 @@ The menu shows only icons while you browse and opens over the page when it has t
 
 ### 13. No Russian text
 
-Countries, genres, dates and episode numbers are translated by the app itself (`src/site-terms.json`). A title's official name and IMDb number come from Wikidata, a whole page of titles at a time, and the original poster by that number. Everything else is machine translated. All of it is kept on the TV, and none of it costs a request to the site.
+Countries, genres, dates and episode numbers are translated by the app itself (`src/data/site-terms.json`). A title's official name and IMDb number come from Wikidata, a whole page of titles at a time, and the original poster by that number. Everything else is machine translated. All of it is kept on the TV, and none of it costs a request to the site.
 
 The site's own Ukrainian side (`/ua/`) was tried in December 2026: only a title's own name and the page's labels are Ukrainian there, while lists and descriptions stay in Russian.
 

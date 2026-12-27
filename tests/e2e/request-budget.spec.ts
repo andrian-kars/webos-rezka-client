@@ -94,6 +94,18 @@ test.describe('with a voiceover that is not the default of the site', () => {
   })
 })
 
+test.describe('a series with a Ukrainian voiceover', () => {
+  test.use({ idleMs: 30000 })
+  test('asks for its own list of episodes once', async ({ page, tv }) => {
+    await tv.costs('open the app', 7, async () => { await page.goto('/'); await expect(item(page, 'new-220')).toBeVisible() })
+    await tv.costs('open a series', 2, async () => { await item(page, 'new-220').click(); await expect(item(page, 'detail-play')).toBeEnabled() })
+    await expect(page.getByRole('combobox', { name: 'Voiceover', exact: true })).toHaveAttribute('data-value', '358')
+    await tv.costs('press Watch', 1, () => watch(page), ['POST /ajax/get_cdn_series/'])
+    await tv.costs('close the player', 3, () => closePlayer(page))
+    await tv.costs('go back to Home and open it again', 1, async () => { await page.keyboard.press('Escape'); await item(page, 'new-220').click(); await expect(item(page, 'detail-play')).toBeEnabled() })
+  })
+})
+
 // The service reuses a page it loaded moments ago, but only until the TV stops it.
 for (const stays of [true, false]) {
   test.describe(() => {

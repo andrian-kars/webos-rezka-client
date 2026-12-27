@@ -1,7 +1,7 @@
+import { backend } from './servers'
 import { test, expect, type Page, type Locator } from '@playwright/test'
 import { later } from './later'
 
-const backend = 'http://127.0.0.1:5174'
 const focusable = 'button, a[href], input, select, textarea, summary, [tabindex], [contenteditable="true"]'
 async function delayRpc(page: Page, method: string, fail = false) {
   let release!: () => void
@@ -158,7 +158,7 @@ test('failed bootstrap keeps public requests behind a focused connection retry',
   await expect(page.locator('.sidebar, .login-form')).toHaveCount(0)
   const retry = page.getByRole('button', { name: 'Try connecting again', exact: true })
   await expect(retry).toBeFocused()
-  expect(await retry.evaluate(button => getComputedStyle(button).outlineStyle)).toBe('solid')
+  await expect(retry).toHaveCSS('background-color', 'rgb(244, 245, 247)')
   expect(methods).toEqual(['status'])
   fail = false
   await page.keyboard.press('Enter')

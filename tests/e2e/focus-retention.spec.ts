@@ -1,3 +1,4 @@
+import { backend } from './servers'
 import { test, expect, type Page } from '@playwright/test'
 
 const poster = 'data:image/svg+xml,' + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="300" height="450"><path fill="#234b75" d="M0 0h300v450H0z"/></svg>')
@@ -15,7 +16,7 @@ async function login(page: Page) {
   await expect(page.locator('[data-nav-id="new-200"]')).toBeVisible()
 }
 
-test.beforeEach(async ({ request }) => { await request.post('http://127.0.0.1:5174/api/test/reset') })
+test.beforeEach(async ({ request }) => { await request.post(`${backend}/api/test/reset`) })
 
 test('a late Home shelf preserves the card and scroll already chosen by the user', async ({ page }) => {
   let release!: () => void
@@ -58,7 +59,9 @@ test('a real poster image cannot cover its visible keyboard focus border', async
   const card = page.locator('[data-nav-id="new-200"]')
   await card.scrollIntoViewIfNeeded(); await card.focus()
   await expect.poll(() => card.locator('img').evaluate(image => image.complete && image.naturalWidth > 0)).toBe(true)
-  await expect.poll(() => card.locator('.poster-image').evaluate(element => getComputedStyle(element, '::after').opacity)).toBe('1')
-  const stacking = await card.locator('.poster-image').evaluate(element => ({ overlay: Number(getComputedStyle(element, '::after').zIndex) || 0, image: Number(getComputedStyle(element.querySelector('img')!).zIndex) || 0 }))
-  expect(stacking.overlay).toBeGreaterThan(stacking.image)
+  await expect.poll(() => card.evaluate(element => getComputedStyle(element, '::before').opacity)).toBe('1')
+  // The ring lies outside the picture, with a gap, and the row leaves room for it.
+  expect(await card.evaluate(element => getComputedStyle(element, '::before').boxShadow)).toContain('0px 0px 0px 8px')
+  const room = await card.evaluate(element => { const card = element.getBoundingClientRect(), row = element.parentElement!.getBoundingClientRect(); return { top: card.top - row.top, left: card.left - row.left } })
+  expect(room.top).toBeGreaterThan(16); expect(room.left).toBeGreaterThan(12)
 })

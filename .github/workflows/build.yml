@@ -25,6 +25,7 @@ jobs:
           cache: npm
       - run: npm ci
       - run: npm ci --ignore-scripts --omit=dev --prefix service
+      - run: npm run lint
       - run: npm test
       - run: npm run package:older
       - run: npm run package:ipk

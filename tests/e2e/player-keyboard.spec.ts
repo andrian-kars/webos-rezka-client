@@ -1,3 +1,4 @@
+import { backend } from './servers'
 import { test, expect, type Page } from '@playwright/test'
 import { closePlayer } from './close-player'
 
@@ -22,7 +23,7 @@ async function openPausedPlayer(page: Page, selectedEpisode = 1) {
   await page.locator('video').evaluate(v => { const video = v as HTMLVideoElement; video.pause(); video.currentTime = 30 })
   await expect(page.getByRole('slider', { name: 'Video position' })).toHaveValue('30')
 }
-test.beforeEach(async ({ request }) => { await request.post('http://127.0.0.1:5174/api/test/reset') })
+test.beforeEach(async ({ request }) => { await request.post(`${backend}/api/test/reset`) })
 
 test('Back clears the bar, then needs two distinct presses to leave playback', async ({ page }) => {
   await openPausedPlayer(page)

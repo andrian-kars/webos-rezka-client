@@ -334,6 +334,13 @@ function imdbId(root) {
   if (!code) return;
   try { return decodeURIComponent(Buffer.from(code, 'base64').toString('utf8')).match(/^https?:\/\/(?:www\.)?imdb\.com\/title\/(tt\d{5,12})(?:\/|$)/)?.[1]; } catch { return; }
 }
+// Two voiceovers of one studio have the same name. Only the flag beside it, a picture titled with the language, tells them apart.
+function voiceoverLanguage(node) {
+  const flag = node.querySelector('img'), name = clean(node) || attr(node, 'title') || '';
+  const label = [flag && attr(flag, 'title'), flag && attr(flag, 'alt'), name].filter(Boolean).join(' ');
+  if (/украинск|українськ|ukrainian/i.test(label) || /(?:^|\/)(?:ua|uk)\.(?:png|svg|gif|webp)(?:$|\?)/i.test(flag && attr(flag, 'src') || '')) return { language: 'uk' };
+  return /^(?:оригинал|оригінал|original)(?![a-zа-яё])/i.test(name) ? { language: 'original' } : {};
+}
 function parseDetails(html, url, mirror) {
   const root = siteDocument(html);
   const id = attr(root.querySelector('#post_id'), 'value') || attr(root.querySelector('#user-favorites-holder, .b-userset__fav_holder_data'), 'data-post_id');
@@ -341,7 +348,7 @@ function parseDetails(html, url, mirror) {
   if (!numeric(id) || !title) throw fail('UNSUPPORTED_PROTOCOL', 'The film page was not recognised.');
   const init = html.match(/initCDN(Series|Movies)Events\(\s*\d+\s*,\s*(\d+)/);
   const nodes = root.querySelectorAll('.b-translator__item').filter(node => numeric(attr(node, 'data-translator_id')));
-  const translators = [...new Map(nodes.map(node => { const choice = { id: nodeTranslatorKey(node), name: clean(node) || attr(node, 'title') }; return [choice.id, choice]; })).values()].filter(item => item.name);
+  const translators = [...new Map(nodes.map(node => { const choice = { id: nodeTranslatorKey(node), name: clean(node) || attr(node, 'title'), ...voiceoverLanguage(node) }; return [choice.id, choice]; })).values()].filter(item => item.name);
   const movieInit = html.match(/initCDNMoviesEvents\(\s*\d+\s*,\s*(\d+)\s*,\s*([01])\s*,\s*([01])\s*,\s*([01])/);
   const initialKey = movieInit ? translatorKey(movieInit[1], movieInit[2], movieInit[3], movieInit[4]) : init?.[2];
   const activeKeys = nodes.filter(node => node.classList.contains('active')).map(nodeTranslatorKey);

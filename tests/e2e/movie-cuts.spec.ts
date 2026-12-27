@@ -1,7 +1,8 @@
+import { backend } from './servers'
 import { test, expect } from '@playwright/test'
 
 test('Continue keeps the chosen director cut and the voice picker checks exactly one variant', async ({ page, request }) => {
-  await request.post('http://127.0.0.1:5174/api/test/reset')
+  await request.post(`${backend}/api/test/reset`)
   await page.addInitScript(() => localStorage.setItem('rezka.preferences', JSON.stringify({ quality: 'max', translatorId: '56~0~0~1', subtitleId: '', autoNext: true })))
   await page.route('**/api/rpc', async route => {
     const { method, params } = route.request().postDataJSON()

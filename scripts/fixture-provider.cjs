@@ -1,12 +1,17 @@
 'use strict';
 // Deterministic local test data. This provider is never included in the TV package.
-function createFixtureProvider() {
+// The tests use its few titles; `demo` adds a catalog to look around in.
+function createFixtureProvider({ demo = false } = {}) {
   const items = [
     { id: '100', url: 'https://hdrezka-home.tv/series/100-test.html', title: 'Тестовый сериал', type: 'series', meta: '2022–2024 · Сериал', status: 'Завершён', rating: '8.4' },
     { id: '200', url: 'https://hdrezka-home.tv/films/200-test.html', title: 'Тестовый фильм', type: 'movie', meta: '2026 · Фильм', rating: '7.9' },
     { id: '300', url: 'https://hdrezka-home.tv/films/300-test.html', title: 'Новый горизонт', type: 'movie', meta: '2025 · Приключения' },
     { id: '400', url: 'https://hdrezka-home.tv/series/400-test.html', title: 'Новый сериал', type: 'series', meta: '2022 - ... · Сериал', status: 'Выходит' },
   ];
+  if (demo) items.push(...require('./demo-catalog.cjs').titles);
+  const perPage = 24;
+  // The site lists two voiceovers with the same name, and only a flag tells which one is Ukrainian.
+  const voices = [{ id: '56', name: 'Дубляж' }, { id: '111', name: 'HDrezka Studio' }, { id: '358', name: 'HDrezka Studio', language: 'uk' }, { id: '238', name: 'Оригинал (+субтитры)', language: 'original' }];
   const facts = {
     '100': { year: '2024', originalTitle: 'Test Series', releaseDate: '15 сентября 2024 года', countries: ['США', 'Канада'], ageRating: '16+', genres: ['Драма'], duration: '45 мин', ratings: [{ source: 'IMDb', score: '8.4', votes: '12 345' }, { source: 'Кинопоиск', score: '7.9', votes: '2 345' }, { source: 'HDRezka', score: '8.2', votes: '456' }] },
     '200': { year: '2026', originalTitle: 'Test Movie', releaseDate: '10 мая 2026 года', countries: ['Франция'], ageRating: '18+', genres: ['Триллер'], duration: '124 мин', ratings: [{ source: 'IMDb', score: '7.9', votes: '9 876' }, { source: 'World Art', score: '8.1', votes: '55' }, { source: 'HDRezka', score: '8.0', votes: '301' }] },
@@ -42,7 +47,9 @@ function createFixtureProvider() {
   reset();
   const auth = () => { if (!state.account) throw Object.assign(new Error('Login required'), { code: 'AUTH_REQUIRED' }); };
   const status = () => ({ account: state.account, mirror: state.mirror, capabilities: { progress: !!state.account, watched: !!state.account, episodeSync: !!state.account }, warnings: [] });
-  const page = rows => ({ items: rows, page: 1, hasMore: false });
+  const page = (rows, number = 1) => ({ items: rows.slice((number - 1) * perPage, number * perPage), page: number, hasMore: rows.length > number * perPage });
+  /** Each order of the catalog starts elsewhere, so that the rows on Home differ. */
+  const sorted = (rows, sort) => { const start = demo ? { popular: 9, watching: 21, soon: 34 }[sort] || 0 : 0; return [...rows.slice(start), ...rows.slice(0, start)]; };
   const bookmarkLists = () => state.lists.map(list => ({ ...list, count: list.id === '1' ? state.bookmarks.length : 0 }));
   async function dispatch(method, params) {
     switch (method) {
@@ -53,7 +60,7 @@ function createFixtureProvider() {
         if (params.username !== 'demo@example.test' || params.password !== 'demo-only') throw Object.assign(new Error('Invalid fixture credentials'), { code: 'BAD_CREDENTIALS' });
         state.account = { id: 'fixture-user', name: 'Локальный тест', premium: true, premiumDays: 30 }; return status();
       case 'logout': state.account = null; return status();
-      case 'catalog': return page(params.category === 'series' ? items.filter(item => item.type === 'series') : params.category === 'films' ? items.filter(item => item.type === 'movie') : items);
+      case 'catalog': return page(sorted(params.category === 'series' ? items.filter(item => item.type === 'series') : params.category === 'films' ? items.filter(item => item.type === 'movie') : items, params.sort), params.page);
       case 'collections': return page([{ id: '1-test-collection', url: 'https://hdrezka-home.tv/collections/1-test-collection/', title: 'Тестовая подборка', type: 'collection', count: 4 }]);
       case 'search':
         if (params.query === 'slow') await new Promise(resolve => setTimeout(resolve, 500));
@@ -61,7 +68,7 @@ function createFixtureProvider() {
       case 'suggest': return { items: items.filter(item => item.title.toLowerCase().includes(params.query.toLowerCase())) };
       case 'details': {
         const item = items.find(item => item.url === params.url) || items[0];
-        return { ...item, description: 'Локальные тестовые данные для проверки навигации, плеера и синхронизации. Это не реальный каталог HDRezka.', translators: [{ id: '1', name: 'Тестовая озвучка' }, { id: '2', name: 'Оригинал' }], episodes: item.type === 'series' ? [1, 2, 3].map(episode => ({ season: 1, episode, title: `Эпизод ${episode}`, watched: !!state.account && !!state.watched[`${item.id}:1:${episode}`] })) : [], year: '2026', genres: ['Тест'], duration: '2 мин', ...facts[item.id], ...extras[item.id], selectedTranslatorId: '1' };
+        return { ...item, description: 'Локальные тестовые данные для проверки навигации, плеера и синхронизации. Это не реальный каталог HDRezka.', translators: item.id === '300' || item.voices === 'uk' ? voices : [{ id: '1', name: 'Тестовая озвучка' }, { id: '2', name: 'Оригинал', language: 'original' }], episodes: item.type === 'series' ? [1, 2, 3].map(episode => ({ season: 1, episode, title: `Эпизод ${episode}`, watched: !!state.account && !!state.watched[`${item.id}:1:${episode}`] })) : [], year: '2026', genres: ['Тест'], duration: '2 мин', ...facts[item.id], ...extras[item.id], selectedTranslatorId: params.translatorId || (item.id === '300' || item.voices === 'uk' ? '56' : '1') };
       }
       case 'person': {
         const value = people.get(params.url);

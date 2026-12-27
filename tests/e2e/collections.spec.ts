@@ -1,7 +1,7 @@
+import { backend } from './servers'
 import { expect, test } from '@playwright/test'
 import { chooseTvOption } from './tv-select'
 
-const backend = 'http://127.0.0.1:5174'
 test.beforeEach(async ({ request }) => { await request.post(backend + '/api/test/reset') })
 
 test('a collection opens its titles, can be sorted, and Back returns to its card', async ({ page }) => {

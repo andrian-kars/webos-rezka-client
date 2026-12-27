@@ -1,8 +1,8 @@
+import { backend } from './servers'
 import { test, expect, type Page } from '@playwright/test'
 import { chooseTvOption } from './tv-select'
 import { closePlayer } from './close-player'
 
-const backend = 'http://127.0.0.1:5174'
 async function login(page: Page) {
   await page.goto('/')
   await page.locator('[data-nav-id="nav-profile"]').click()

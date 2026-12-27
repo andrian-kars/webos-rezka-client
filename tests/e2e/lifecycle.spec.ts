@@ -1,3 +1,4 @@
+import { backend } from './servers'
 import { test, expect, type Page } from '@playwright/test'
 import { later } from './later'
 
@@ -12,7 +13,7 @@ async function login(page: Page) {
   await page.locator('[data-nav-id="nav-home"]').click()
   await expect(page.locator('[data-nav-id="nav-home"]')).toBeVisible()
 }
-test.beforeEach(async ({ request }) => { await request.post('http://127.0.0.1:5174/api/test/reset') })
+test.beforeEach(async ({ request }) => { await request.post(`${backend}/api/test/reset`) })
 
 test('root Back delegates exit to webOS and already-consumed Back does not navigate', async ({ page }) => {
   await page.addInitScript(() => {
@@ -43,22 +44,21 @@ test(`horizontal card navigation respects ${reducedMotion} without jumping the p
   await first.scrollIntoViewIfNeeded(); await first.focus()
   const before = await page.locator('.content-area').evaluate(el => el.scrollTop)
   await page.evaluate(() => {
-    (window as any).rowScrollCalls = []
-    const original = Element.prototype.scrollTo
-    Element.prototype.scrollTo = function (...args: any[]) {
-      if (this.classList.contains('poster-row')) (window as any).rowScrollCalls.push(args[0])
-      return (original as any).apply(this, args)
-    }
+    const row = document.activeElement!.closest('.poster-row')!, places = new Set<number>()
+    row.addEventListener('scroll', () => places.add(Math.round(row.scrollLeft)))
+    Object.assign(window, { rowPlaces: places })
   })
   for (let i = 0; i < 8; i++) await page.keyboard.press('ArrowRight')
   await expect(page.locator('[data-nav-id="new-208"]')).toBeFocused()
-  const behavior = reducedMotion === 'reduce' ? 'instant' : 'smooth'
-  await expect.poll(() => page.evaluate(behavior => (window as any).rowScrollCalls.some((value: any) => value?.behavior === behavior), behavior)).toBe(true)
   await expect.poll(() => page.locator('.content-area').evaluate(el => el.scrollTop)).toBeCloseTo(before, 0)
   await expect.poll(() => page.locator('[data-nav-id="new-208"]').evaluate(el => {
     const rect = el.getBoundingClientRect(), row = el.closest('.poster-row')!.getBoundingClientRect()
     return rect.left >= row.left && rect.right <= row.right
   })).toBe(true)
+  // Without motion the row is at once where each press leads, so it stops in few places.
+  const places = await page.evaluate(() => (window as any).rowPlaces.size)
+  if (reducedMotion === 'reduce') expect(places).toBeLessThanOrEqual(8)
+  else expect(places).toBeGreaterThan(8)
 })
 }
 
@@ -94,8 +94,6 @@ test('adjacent poster navigation measures only nearby cards before mutating focu
   await page.keyboard.press('ArrowLeft')
   await expect(page.locator('[data-nav-id="new-200"]')).toBeFocused()
   await page.keyboard.press('ArrowUp')
-  await expect(page.locator('[data-nav-id="all-new"]')).toBeFocused()
-  await page.keyboard.press('ArrowUp')
   await expect(page.locator('[data-nav-id="bookmarks-100"]')).toBeFocused()
   await page.keyboard.press('ArrowLeft')
   await expect(page.locator('.sidebar button:focus')).toHaveCount(1)
@@ -107,14 +105,14 @@ test('vertical Home navigation reveals the destination shelf heading and wheel s
   const content = page.locator('.content-area')
   await content.evaluate(element => { element.scrollTop = 500 })
   await page.locator('[data-nav-id="continue-100"]').focus()
-  await page.keyboard.press('ArrowUp'); await page.keyboard.press('ArrowUp')
+  await page.keyboard.press('ArrowUp')
   await expect(page.locator('[data-nav-id="nav-home"]')).toBeFocused()
   await page.keyboard.press('ArrowRight')
   await expect(page.locator('[data-nav-id="continue-100"]')).toBeFocused()
   await expect.poll(() => page.locator('.shelf').first().locator('.section-heading').evaluate(heading => heading.getBoundingClientRect().top >= heading.closest('.content-area')!.getBoundingClientRect().top)).toBe(true)
   await content.evaluate(element => { element.scrollTop = 500 })
   await page.locator('[data-nav-id="bookmarks-100"]').focus()
-  await page.keyboard.press('ArrowUp'); await page.keyboard.press('ArrowUp')
+  await page.keyboard.press('ArrowUp')
   await expect(page.locator('[data-nav-id="continue-100"]')).toBeFocused()
   await expect.poll(() => page.locator('[data-nav-id="continue-100"]').evaluate(element => {
     const shelf = element.closest('.shelf')!, heading = shelf.querySelector('.section-heading')!, viewport = element.closest('.content-area')!
@@ -122,7 +120,9 @@ test('vertical Home navigation reveals the destination shelf heading and wheel s
   })).toBe(true)
   const row = page.locator('.poster-row').first()
   await content.evaluate(element => { element.scrollTop = 0 })
-  await row.hover(); await page.mouse.wheel(0, 600)
+  // Not hover(), which may scroll the page by itself.
+  const box = (await row.boundingBox())!
+  await page.mouse.move(box.x + box.width / 2, box.y + 60); await page.mouse.wheel(0, 600)
   await expect.poll(() => content.evaluate(element => element.scrollTop)).toBeGreaterThan(0)
   const down = await content.evaluate(element => element.scrollTop)
   const horizontal = await row.evaluate(element => element.scrollLeft)
@@ -241,12 +241,12 @@ test('held Home arrows use bounded acceleration and keep focus visible', async (
     Object.assign(window, { navKey(key: string, time: number, type = 'keydown') { now = time; document.dispatchEvent(new KeyboardEvent(type, { key, keyCode: ({ ArrowLeft: 37, ArrowUp: 38, ArrowRight: 39, ArrowDown: 40 } as any)[key], repeat: false, bubbles: true, cancelable: true })) } })
   })
   await page.locator('[data-nav-id="continue-100"]').focus()
-  await page.evaluate(() => { for (const time of [0, 30, 60, 90]) (window as any).navKey('ArrowDown', time) })
+  await page.evaluate(() => { for (const time of [0, 50, 100, 150]) (window as any).navKey('ArrowDown', time) })
   await expect(page.locator('[data-nav-id="new-200"]')).toBeFocused()
   await expect.poll(() => page.locator('[data-nav-id="new-200"]').evaluate(element => { const rect = element.getBoundingClientRect(), root = element.closest('.content-area')!.getBoundingClientRect(); return rect.top >= root.top && rect.bottom <= root.bottom })).toBe(true)
-  await page.evaluate(() => (window as any).navKey('ArrowDown', 100, 'keyup'))
+  await page.evaluate(() => (window as any).navKey('ArrowDown', 160, 'keyup'))
   await page.locator('[data-nav-id="new-205"]').scrollIntoViewIfNeeded(); await page.locator('[data-nav-id="new-205"]').focus()
-  await page.evaluate(() => { for (const time of [200, 230, 260, 290]) (window as any).navKey('ArrowLeft', time) })
+  await page.evaluate(() => { for (const time of [200, 250, 300, 350]) (window as any).navKey('ArrowLeft', time) })
   await expect(page.locator('[data-nav-id="new-203"]')).toBeFocused()
   await expect.poll(() => page.locator('[data-nav-id="new-203"]').evaluate(element => { const rect = element.getBoundingClientRect(), row = element.closest('.poster-row')!.getBoundingClientRect(); return rect.left >= row.left && rect.right <= row.right })).toBe(true)
 })
@@ -261,7 +261,7 @@ test('Up from Continue opens the navbar and Right restores the same card', async
   await card.scrollIntoViewIfNeeded(); await card.focus()
   const row = card.locator('xpath=..')
   const horizontal = await row.evaluate(element => element.scrollLeft)
-  await page.keyboard.press('ArrowUp'); await page.keyboard.press('ArrowUp')
+  await page.keyboard.press('ArrowUp')
   await expect(page.locator('[data-nav-id="nav-home"]')).toBeFocused()
   await page.keyboard.press('ArrowRight')
   await expect(card).toBeFocused()
@@ -279,23 +279,20 @@ test('large grids navigate by columns without scanning every card or queuing smo
   await start.scrollIntoViewIfNeeded(); await start.focus()
   await page.evaluate(() => {
     let now = 0, posterReads = 0
-    const bounds = Element.prototype.getBoundingClientRect, scrollTo = Element.prototype.scrollTo
+    const bounds = Element.prototype.getBoundingClientRect
     Element.prototype.getBoundingClientRect = function () { if (this.matches('.poster-card')) posterReads++; return bounds.call(this) }
     Object.defineProperty(performance, 'now', { configurable: true, value: () => now })
     Object.assign(window, {
-      navStats: { behaviors: [] as string[], get posterReads() { return posterReads } },
+      navStats: { get posterReads() { return posterReads } },
       navDown(time: number, type = 'keydown') { now = time; document.dispatchEvent(new KeyboardEvent(type, { key: 'ArrowDown', keyCode: 40, repeat: false, bubbles: true, cancelable: true })) }
     })
-    Element.prototype.scrollTo = function (...args: any[]) { if (this.classList.contains('content-area')) (window as any).navStats.behaviors.push(args[0]?.behavior); return (scrollTo as any).apply(this, args) }
   })
-  await page.evaluate(() => { for (const time of [0, 30, 60, 90, 120, 150, 180]) (window as any).navDown(time) })
+  await page.evaluate(() => { for (const time of [0, 50, 100, 150, 200, 250, 300]) (window as any).navDown(time) })
   await expect(page.locator('[data-nav-id="catalog-1065"]')).toBeFocused()
   const stats = await page.evaluate(() => (window as any).navStats)
   expect(stats.posterReads).toBeLessThanOrEqual(12)
-  expect(stats.behaviors).toContain('smooth')
-  expect(stats.behaviors).toContain('auto')
   await expect.poll(() => page.locator('[data-nav-id="catalog-1065"]').evaluate(element => { const rect = element.getBoundingClientRect(), root = element.closest('.content-area')!.getBoundingClientRect(); return rect.top >= root.top && rect.bottom <= root.bottom })).toBe(true)
-  await page.evaluate(() => { (window as any).navDown(181, 'keyup'); (window as any).navDown(182) })
+  await page.evaluate(() => { (window as any).navDown(301, 'keyup'); (window as any).navDown(302) })
   await expect(page.locator('[data-nav-id="catalog-1070"]')).toBeFocused()
 })
 

@@ -1,7 +1,8 @@
+import { backend } from './servers'
 import { test, expect } from '@playwright/test'
 import { closePlayer } from './close-player'
 import { later } from './later'
-test.beforeEach(async ({ request }) => { await request.post('http://127.0.0.1:5174/api/test/reset') })
+test.beforeEach(async ({ request }) => { await request.post(`${backend}/api/test/reset`) })
 
 test('cold guest startup is not a login gate', async ({ page }) => {
   const methods: string[] = []
@@ -140,7 +141,7 @@ test('an expired account clears private shelves and pending responses before ret
   delay = true; await later(page, 11)
   await page.evaluate(() => document.dispatchEvent(new Event('visibilitychange')))
   await pending
-  await request.post('http://127.0.0.1:5174/api/rpc', { data: { method: 'logout', params: {} } })
+  await request.post(`${backend}/api/rpc`, { data: { method: 'logout', params: {} } })
   guest = true
   await page.locator('[data-nav-id="nav-profile"]').click()
   await expect(page.getByLabel('Username or email')).toBeFocused()

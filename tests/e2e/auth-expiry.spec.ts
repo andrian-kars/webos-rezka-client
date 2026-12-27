@@ -1,5 +1,5 @@
+import { backend } from './servers'
 import { test, expect, type Page } from '@playwright/test'
-const backend = 'http://127.0.0.1:5174'
 async function login(page: Page) {
   await page.locator('[data-nav-id="nav-profile"]').click()
   await expect(page.getByLabel('Username or email')).toBeFocused()

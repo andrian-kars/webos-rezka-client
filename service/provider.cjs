@@ -214,7 +214,7 @@ function createProvider({ transport, progressFile, progress, memory, lookup = dn
     const html = await request(new URL(url).pathname);
     checkSession(context);
     const details = p.parseDetails(html, url, transport.mirror);
-    opened = { context, at: Date.now(), html, details, favs: p.document(html).querySelector('#ctrl_favs')?.getAttribute('value') || '' };
+    opened = { context, at: Date.now(), html, details, favs: p.document(html).querySelector('#ctrl_favs')?.getAttribute('value') || '', lists: new Map() };
     return { ...opened };
   }
   async function json(path, form, referer = transport.mirror + '/') {
@@ -411,14 +411,16 @@ function createProvider({ transport, progressFile, progress, memory, lookup = dn
       }
       case 'details': {
         const url = p.contentUrl(params.url, transport.mirror);
-        const { html, details: page, favs } = await titlePage(url, true);
+        const { html, details: page, favs, lists } = await titlePage(url, true);
         const details = { ...page, favs };
         if (params.translatorId !== undefined) {
           const selection = p.translatorSelection(params.translatorId);
           if (!details.translators.some(item => item.id === params.translatorId)) throw p.fail('INVALID_INPUT', 'This voiceover is not available.');
           if (details.type === 'series' && details.selectedTranslatorId !== params.translatorId) {
-            const data = await json('/ajax/get_cdn_series/', { id: details.id, translator_id: selection.providerId, action: 'get_episodes' });
+            // Kept as long as the page, so that coming back to a title asks for nothing.
+            const data = lists.get(selection.providerId) || await json('/ajax/get_cdn_series/', { id: details.id, translator_id: selection.providerId, action: 'get_episodes' });
             if (typeof data.episodes !== 'string' || (data.seasons !== false && typeof data.seasons !== 'string')) throw p.fail('UNSUPPORTED_PROTOCOL', 'The server did not provide the episode list.');
+            lists.set(selection.providerId, data);
             details.episodes = p.applyWatched(p.parseEpisodes((data.seasons || '') + data.episodes), html);
           }
           details.selectedTranslatorId = params.translatorId;
