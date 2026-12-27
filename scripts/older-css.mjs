@@ -47,14 +47,17 @@ export function olderCss(css) {
     if (!gap) return
     const [row, column = row] = gap.value.split(/\s+(?![^(]*\))/)
     const kinds = rule.selectors.map(selector => {
-      const own = known.get(selector), props = own.display ? own : { ...byLast.get(last(selector)), ...own }
+      const own = known.get(selector), loose = byLast.get(last(selector)), props = own.display ? own : { ...loose, ...own }
       if (/grid/.test(props.display)) return 'grid'
       if (!/flex/.test(props.display)) { unknown.push(selector); return 'grid' }
       const direction = props['flex-direction'] || 'row'
+      // Where the same thing wraps elsewhere, the margins from there would add to these.
+      const reset = props['flex-wrap'] !== 'wrap' && loose['flex-wrap'] === 'wrap' ? [`${selector}>*{margin-right:0;margin-bottom:0}`] : []
+      // An icon may stand before plain text, which no selector can reach, so the icon itself keeps the distance.
       const margins = props['flex-wrap'] === 'wrap' ? [`${selector}>*{margin-right:${column};margin-bottom:${row}}`]
-        : direction.startsWith('column') ? [`${selector}>*+*{margin-top:${row}}`]
+        : direction.startsWith('column') ? [`${selector}>*+*{margin-top:${row}}`, `${selector}>.app-icon:first-child{margin-bottom:${row}}`, `${selector}>.app-icon:first-child+*{margin-top:0}`]
         : [`${selector}>*+*{margin-left:${column}}`, `${selector}>.app-icon:first-child{margin-right:${column}}`, `${selector}>.app-icon:first-child+*{margin-left:0}`]
-      rule.before(margins.join(''))
+      rule.before([...reset, ...margins].join(''))
       return 'flex'
     })
     if (kinds.every(kind => kind === 'flex')) gap.remove()

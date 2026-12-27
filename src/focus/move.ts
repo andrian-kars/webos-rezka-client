@@ -135,6 +135,10 @@ function enter(
   }
   entries = entries.filter(canEnter);
   if (!entries.length) return undefined;
+  // A list has an order of its own. Where its items stand can still change, as when the menu slides open.
+  if (kind === 'list' && isVertical(direction)) {
+    return enter(entries[direction === 'down' ? 0 : entries.length - 1], active, direction);
+  }
   const origin = place(active, direction).cross;
   const places = entries.map((item) => place(item, direction));
   const line = kind === 'row' && isVertical(direction) ? places : firstLine(places);

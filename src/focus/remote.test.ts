@@ -57,6 +57,22 @@ const row = (name: string, top: number, count: number, rest = '') =>
   ).join('')}</div>`;
 
 describe('moving', () => {
+  test('a list is entered by its first item from above and its last from below, wherever they stand', () => {
+    // The menu while it slides open: the button beside Profile is closer to the middle of Settings.
+    open(`<div data-focus="list">${button('settings', '23 850 140 60')}
+      <div data-focus="list">${button('profile', '23 970 26 70')}${button('retry', '63 990 120 40')}</div>
+      ${button('below', '23 1060 140 60')}</div>`);
+    focus('settings');
+    press('ArrowDown');
+    expect(focused()).toBe('profile');
+    press('ArrowDown');
+    expect(focused()).toBe('retry');
+    press('ArrowDown');
+    expect(focused()).toBe('below');
+    press('ArrowUp');
+    expect(focused()).toBe('retry');
+  });
+
   test('Up and Down go from row to row, straight and back to the same item', () => {
     open(row('a', 0, 6) + row('b', 100, 6) + row('c', 200, 2));
     focus('a4');

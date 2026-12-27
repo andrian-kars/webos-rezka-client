@@ -143,6 +143,8 @@
   min-width: 56px;
   height: 56px;
   min-height: 56px;
+  /* Nothing stands beside the icon. */
+  gap: 0;
   padding: 10px;
   border-color: transparent;
   border-radius: 50%;
@@ -165,9 +167,6 @@
 }
 .player-control-select {
   position: relative;
-}
-.player-control-select .tv-select-label {
-  display: none;
 }
 
 /* The name of a button, once the focus or the pointer rests on it. */

@@ -110,7 +110,7 @@
 .nav-label {
   transition: opacity 160ms ease-out;
 }
-.nav-label {
+.sidebar .nav-label {
   position: relative;
   margin: 1.1rem 0.95rem 0.4rem;
   color: #8e959e;

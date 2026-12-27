@@ -41,7 +41,7 @@ export function TvSelect<T extends string | number>({
 
   return (
     <div className={classes('tv-select', className)} {...rest}>
-      <span className="tv-select-label">{label}</span>
+      {!trigger && <span className="tv-select-label">{label}</span>}
       <button
         ref={button}
         className="tv-select-trigger"

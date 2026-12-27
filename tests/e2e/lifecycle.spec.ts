@@ -55,10 +55,17 @@ test(`horizontal card navigation respects ${reducedMotion} without jumping the p
     const rect = el.getBoundingClientRect(), row = el.closest('.poster-row')!.getBoundingClientRect()
     return rect.left >= row.left && rect.right <= row.right
   })).toBe(true)
-  // Without motion the row is at once where each press leads, so it stops in few places.
-  const places = await page.evaluate(() => (window as any).rowPlaces.size)
-  if (reducedMotion === 'reduce') expect(places).toBeLessThanOrEqual(8)
-  else expect(places).toBeGreaterThan(8)
+  // Without motion the row is at once where each press leads. With it, one press goes through places in between,
+  // however few of them a slow computer draws.
+  const places = () => page.evaluate(() => (window as any).rowPlaces.size)
+  if (reducedMotion === 'reduce') { expect(await places()).toBeLessThanOrEqual(8); return }
+  const still = () => page.evaluate(async () => { const row = document.activeElement!.closest('.poster-row')!, at = row.scrollLeft; await new Promise(resolve => setTimeout(resolve, 200)); return row.scrollLeft === at })
+  await expect.poll(still).toBe(true)
+  await page.evaluate(() => (window as any).rowPlaces.clear())
+  await page.keyboard.press('ArrowRight')
+  await expect(page.locator('[data-nav-id="new-209"]')).toBeFocused()
+  await expect.poll(still).toBe(true)
+  expect(await places()).toBeGreaterThan(1)
 })
 }
 

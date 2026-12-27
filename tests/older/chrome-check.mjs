@@ -119,6 +119,15 @@ try {
 
   await click('[data-nav-id=detail-play]'); await until("document.querySelector('.player')", 'the player'); await sleep(800)
   await picture('player')
+  near((await box('.playback-actions .tv-settings-trigger')).right, 1860, 1, 'The last player button ends at the edge of the timeline')
+  const buttons = await run(`(() => { const middle = box => [box.left + box.width / 2, box.top + box.height / 2]; return [...document.querySelectorAll('.control-row button')].map(button => { const [x, y] = middle(button.getBoundingClientRect()), [iconX, iconY] = middle(button.querySelector('svg').getBoundingClientRect()); return { name: button.getAttribute('aria-label'), x, y, offX: iconX - x, offY: iconY - y } }) })()`)
+  assert.ok(buttons.length >= 5, 'The player has its buttons')
+  for (const { name, y, offX, offY } of buttons) {
+    near(offX, 0, 1, `${name}: the icon beside the middle of its circle`); near(offY, 0, 1, `${name}: the icon above or below the middle of its circle`)
+    near(y, buttons[0].y, 1, `${name}: the button in line with the others`)
+  }
+  const right = buttons.slice(-4)
+  for (let index = 1; index < right.length; index++) near(right[index].x - right[index - 1].x, 72, 1, `${right[index].name}: the distance to the button before it`)
   for (let tries = 0; tries < 3 && await run("!!document.querySelector('.player')"); tries++) { await press('Escape'); await sleep(300) }
   await until("!document.querySelector('.player')", 'the player to close')
   // A closed player that still listened would take these keys.
