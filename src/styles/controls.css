@@ -1,0 +1,115 @@
+button,
+input {
+  font: inherit;
+}
+button {
+  position: relative;
+  min-height: 2.9rem;
+  padding: 0.72rem 1.05rem;
+  border: 1px solid var(--line);
+  border-radius: 0.6rem;
+  background: var(--surface-raised);
+  color: var(--text);
+  line-height: 1.3;
+  text-align: center;
+  cursor: pointer;
+  outline: none;
+  touch-action: manipulation;
+  transition:
+    background-color 120ms ease-out,
+    border-color 120ms ease-out,
+    color 120ms ease-out;
+}
+button:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+.primary {
+  background: #2a3823;
+  border-color: #47603a;
+  color: var(--accent);
+  font-weight: 700;
+}
+.quiet {
+  background: transparent;
+  border-color: transparent;
+  color: #b8bac5;
+  font-size: 0.85rem;
+}
+/* What is inside follows, as it takes its colours from here. */
+button:focus {
+  --muted: #59606a;
+  --accent: #3f5f1e;
+  --text: var(--focus-text);
+  background: var(--focus);
+  border-color: var(--focus);
+  color: var(--focus-text);
+}
+.full-width {
+  width: 100%;
+}
+.actions {
+  display: flex;
+  gap: 0.65rem;
+  flex-wrap: wrap;
+  align-items: center;
+}
+
+label {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+  font-size: 0.9rem;
+  color: #c6c8d2;
+}
+input {
+  width: 100%;
+  min-height: 3rem;
+  padding: 0.75rem 0.9rem;
+  border: 1px solid #434651;
+  border-radius: 0.55rem;
+  background: #111319;
+  color: #fff;
+  outline: 3px solid transparent;
+  outline-offset: 2px;
+}
+input:focus {
+  border-color: var(--focus);
+  outline-color: var(--focus);
+}
+form {
+  display: flex;
+  flex-direction: column;
+  gap: 1.05rem;
+}
+
+.tv-select {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+  min-width: 0;
+}
+.tv-select-label {
+  font-size: 0.9rem;
+  color: #c6c8d2;
+}
+.tv-select-trigger {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.8rem;
+  width: 100%;
+  min-height: 3rem;
+  padding: 0.75rem 0.9rem;
+  background: var(--surface);
+  text-align: left;
+  font-weight: 400;
+}
+.tv-select-trigger > span:first-child {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.tv-select-trigger:focus {
+  background: var(--focus);
+}

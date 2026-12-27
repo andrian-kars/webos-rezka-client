@@ -1,6 +1,6 @@
+import { backend } from './servers'
 import { test, expect } from '@playwright/test'
 
-const backend = 'http://127.0.0.1:5174'
 
 test('retrying episode sync cannot replace a newer pending local position', async ({ page, request }) => {
   await request.post(backend + '/api/test/reset')

@@ -1,0 +1,201 @@
+/* Filters above a list. */
+.bookmarks-toolbar {
+  display: flex;
+  align-items: flex-end;
+  gap: 1rem;
+  flex-wrap: wrap;
+  max-width: 26rem;
+  margin-bottom: 1.5rem;
+}
+.bookmarks-toolbar > .tv-select {
+  flex: 1;
+  min-width: 18rem;
+}
+.bookmarks-lists {
+  max-width: none;
+}
+.bookmarks-lists > .tv-select {
+  flex: 0 1 22rem;
+}
+.catalog-toolbar {
+  max-width: 62rem;
+}
+.catalog-toolbar > .tv-select {
+  flex: 1 1 14rem;
+  min-width: 14rem;
+  max-width: 20rem;
+}
+
+/* Rows of text: search suggestions, new episodes, the parts of a film series. */
+.search-suggestions,
+.update-list,
+.franchise-list,
+.schedule-list,
+.comment-list {
+  border-block: 1px solid #30363c;
+}
+.search-suggestion,
+.update-row,
+.franchise-row {
+  display: grid;
+  gap: 1rem;
+  align-items: center;
+  width: 100%;
+  min-height: 3.6rem;
+  padding: 0.6rem 0.8rem;
+  border: 0;
+  border-bottom: 1px solid #2b3137;
+  border-radius: 0;
+  background: transparent;
+  text-align: left;
+}
+.search-suggestion:last-child,
+.update-row:last-child,
+.franchise-row:last-child {
+  border-bottom: 0;
+}
+.search-suggestion:focus,
+.update-row:focus,
+.franchise-row:focus {
+  border-bottom-color: transparent;
+  border-radius: 0.45rem;
+  background: var(--focus);
+}
+
+.search-form {
+  display: flex;
+  flex-direction: row;
+  gap: 0.8rem;
+  max-width: 48rem;
+  margin-bottom: 1rem;
+}
+.search-form input {
+  min-width: 0;
+  padding: 1rem 1.2rem;
+  background: #20242e;
+  font-size: 1.2rem;
+}
+.search-form button {
+  min-width: 6rem;
+}
+.search-suggestions {
+  max-width: 48rem;
+  margin: -0.25rem 0 1.25rem;
+}
+.search-suggestion {
+  grid-template-columns: minmax(0, 1fr) 3rem;
+  gap: 0.1rem 1rem;
+}
+.search-suggestion-title,
+.search-suggestion-meta {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.search-suggestion-meta {
+  grid-row: 2;
+  color: var(--muted);
+  font-size: 0.72rem;
+}
+.search-suggestion-rating {
+  grid-column: 2;
+  grid-row: 1/3;
+  font-size: 0.8rem;
+  text-align: right;
+}
+.search-history {
+  max-width: 48rem;
+  margin: 1.4rem 0;
+}
+.search-history-heading {
+  margin-bottom: 0.6rem;
+  color: var(--muted);
+  font-size: 0.72rem;
+}
+.search-history-items {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.55rem;
+}
+.search-history-items button {
+  min-height: 2.35rem;
+  padding: 0.42rem 0.72rem;
+  border-radius: 0.4rem;
+  font-size: 0.74rem;
+}
+
+.update-day {
+  margin-bottom: 2rem;
+}
+.update-day h2 {
+  margin: 0 0 0.7rem;
+  font-size: 1.15rem;
+}
+.update-row {
+  grid-template-columns: minmax(0, 1.4fr) 13rem minmax(0, 1fr);
+}
+.update-title,
+.update-voices {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.update-title .app-icon {
+  margin-right: 0.5rem;
+  color: var(--accent);
+}
+.update-episode {
+  font-size: 0.82rem;
+}
+.update-voices {
+  color: var(--muted);
+  font-size: 0.75rem;
+  text-align: right;
+}
+
+/* What stands under a list. */
+.search-more {
+  margin-top: 1.2rem;
+}
+.pagination-error {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 1rem;
+  padding: 1.2rem 0;
+  color: #f7ccb6;
+  font-size: 0.78rem;
+}
+.pagination-error button {
+  min-height: 2.4rem;
+  padding: 0.45rem 0.8rem;
+  font-size: 0.74rem;
+}
+.list-end {
+  margin: 2.2rem 0 0.5rem;
+  color: var(--muted);
+  font-size: 0.8rem;
+  letter-spacing: 0.04em;
+  text-align: center;
+}
+.list-end::before,
+.list-end::after {
+  content: '';
+  display: inline-block;
+  width: 3rem;
+  height: 1px;
+  margin: 0 0.9rem;
+  background: #3a4048;
+  vertical-align: middle;
+}
+.list-more {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.4rem;
+  margin-top: 1.8rem;
+  text-align: center;
+}
+.list-more p {
+  font-size: 0.8rem;
+}

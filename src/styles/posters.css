@@ -1,0 +1,285 @@
+.shelf {
+  margin: 0 0 1.9rem;
+}
+.section-heading {
+  display: flex;
+  align-items: center;
+  gap: 1rem;
+  margin-bottom: 0.2rem;
+}
+.section-heading h2 {
+  font-size: 1.65rem;
+  font-weight: 600;
+  letter-spacing: -0.035rem;
+}
+
+/*
+ * A row shows a part of the next poster, so it is clear that there is more to the right. The space
+ * around it is for the poster in focus, which grows.
+ */
+.poster-row {
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: calc((100% - var(--cards, 5) * 1rem) / (var(--cards, 5) + 1.3));
+  gap: 1rem;
+  margin-inline: -0.9rem;
+  padding: 1.1rem 0.9rem 0.9rem;
+  overflow-x: auto;
+  overflow-y: hidden;
+  overscroll-behavior-x: contain;
+}
+.poster-grid {
+  display: grid;
+  grid-template-columns: repeat(var(--cards, 5), minmax(0, 1fr));
+  gap: 1.5rem 1.1rem;
+  margin-top: 1.2rem;
+}
+.poster-grid + [data-skeleton='grid'] {
+  overflow-anchor: none;
+}
+.poster-grid + [data-skeleton='grid'] .skeleton-block {
+  animation: none;
+}
+
+.poster-card,
+.see-all {
+  display: block;
+  align-self: start;
+  min-width: 0;
+  min-height: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 0.45rem;
+  background: transparent;
+  text-align: left;
+}
+.poster-card:focus,
+.see-all:focus {
+  --muted: #a5abb2;
+  --accent: #d3e9b4;
+  --text: #fff;
+  background: transparent;
+  color: var(--text);
+}
+/* The ring and the shadow of the poster in focus, with a gap between them and the picture. */
+.poster-card::before {
+  content: '';
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  padding-top: 150%;
+  border-radius: 0.45rem;
+  box-shadow:
+    0 0 0 4px var(--page),
+    0 0 0 8px var(--focus),
+    0 1.2rem 2.4rem #000e;
+  opacity: 0;
+  pointer-events: none;
+  transition:
+    opacity 140ms ease-out,
+    transform 160ms cubic-bezier(0.2, 0.7, 0.2, 1);
+}
+.poster-card:focus::before {
+  opacity: 1;
+  transform: scale(1.05);
+}
+.poster-image {
+  display: block;
+  position: relative;
+  aspect-ratio: 2/3;
+  overflow: hidden;
+  isolation: isolate;
+  border-radius: 0.45rem;
+  background: linear-gradient(145deg, #373e4c, #191d27);
+  transition: transform 160ms cubic-bezier(0.2, 0.7, 0.2, 1);
+}
+.poster-card:focus .poster-image {
+  transform: scale(1.05);
+}
+.poster-image img {
+  position: relative;
+  z-index: 1;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+.poster-image img.fade {
+  opacity: 0;
+  transition: opacity 350ms ease-out;
+}
+.poster-image img.fade.loaded {
+  opacity: 1;
+}
+.poster-fallback {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: #5b6578;
+  font-size: 3rem;
+  font-weight: 700;
+}
+.poster-fallback.poster-fallback-title {
+  flex-direction: column;
+  padding: 1rem 0.9rem;
+  color: #e6e9ec;
+  font-size: 1rem;
+  font-weight: 650;
+  line-height: 1.3;
+  text-align: center;
+  overflow-wrap: anywhere;
+}
+.poster-fallback-title > span {
+  display: -webkit-box;
+  -webkit-line-clamp: 4;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+.poster-fallback-title > small {
+  margin-top: 0.6rem;
+  color: #ffffffa0;
+  font-size: 0.66rem;
+  font-weight: 500;
+  letter-spacing: 0.04em;
+}
+.poster-title {
+  display: block;
+  position: relative;
+  margin: 1rem 0.15rem 0.25rem;
+  overflow: hidden;
+  color: #d5d8dc;
+  font-size: 0.92rem;
+  font-weight: 500;
+  line-height: 1.3;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.poster-card:focus .poster-title {
+  color: #fff;
+}
+.poster-title.marquee {
+  text-overflow: clip;
+}
+.poster-title.marquee > span {
+  display: inline-block;
+  padding-right: 1rem;
+}
+.poster-meta {
+  display: block;
+  position: relative;
+  margin: 0.24rem 0.15rem 0;
+  overflow: hidden;
+  color: var(--muted);
+  font-size: 0.71rem;
+  line-height: 1.4;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.rating {
+  position: absolute;
+  top: 0.5rem;
+  left: 0.5rem;
+  z-index: 2;
+  padding: 0.22rem 0.45rem;
+  border-radius: 0.3rem;
+  background: #0b0e0deb;
+  box-shadow: 0 0.15rem 0.5rem #0008;
+  color: #eef0f2;
+  font-size: 0.78rem;
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+  line-height: 1.2;
+}
+.rating.high .rating-value {
+  color: #a6e38f;
+}
+.rating.low .rating-value {
+  color: #ff9d8c;
+}
+.poster-progress {
+  position: absolute;
+  inset: auto 0 0 0;
+  z-index: 2;
+  height: 0.2rem;
+  background: #ffffff42;
+}
+.poster-progress > span {
+  display: block;
+  height: 100%;
+  background: #d3e9b4;
+}
+
+/* The last thing in a row on Home. */
+.see-all-tile {
+  display: block;
+  position: relative;
+  aspect-ratio: 2/3;
+  overflow: hidden;
+  border-radius: 0.45rem;
+  background: #1c2026;
+  color: #c2c7cd;
+  transition:
+    transform 160ms cubic-bezier(0.2, 0.7, 0.2, 1),
+    background-color 120ms ease-out;
+}
+.see-all-label {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 0.7rem;
+  font-size: 0.95rem;
+}
+.see-all-label > .app-icon {
+  width: 2rem;
+  height: 2rem;
+}
+.see-all:focus .see-all-tile {
+  background: var(--focus);
+  color: var(--focus-text);
+  transform: scale(1.05);
+}
+
+/* Collections have wide pictures. */
+.collections-screen .poster-grid {
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+}
+.collections-screen .poster-image {
+  aspect-ratio: 26/15;
+}
+.collections-screen .poster-card::before {
+  padding-top: 57.69%;
+}
+.people-row {
+  grid-auto-columns: calc((100% - 5rem) / 6);
+}
+.person-card .poster-image {
+  background: linear-gradient(145deg, #30383d, #1b2025);
+}
+
+.empty-state {
+  display: flex;
+  align-items: center;
+  gap: 1.2rem;
+  margin-top: 1rem;
+  padding: 1.2rem 1.5rem;
+  border: 1px solid #303643;
+  border-radius: 0.9rem;
+  background: #191d24;
+  color: #8e96a6;
+}
+.empty-state h3 {
+  margin-bottom: 0.4rem;
+  color: #c7cbd3;
+}
+.empty-state p {
+  font-size: 0.8rem;
+}
+.empty-state > span {
+  color: #55694a;
+  font-size: 2.4rem;
+}

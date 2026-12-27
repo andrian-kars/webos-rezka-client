@@ -1,7 +1,7 @@
+import { backend } from './servers'
 import { test, expect, type Page } from '@playwright/test'
 import { chooseTvOption } from './tv-select'
 
-const backend = 'http://127.0.0.1:5174'
 async function openPlayer(page: Page, premium = true) {
   await page.route('**/api/rpc', async route => {
     if (route.request().postDataJSON().method === 'progress') await route.fulfill({ json: { returnValue: true, result: null } })

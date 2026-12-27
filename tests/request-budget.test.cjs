@@ -58,3 +58,18 @@ test('after the site refuses access, saving and signing out send nothing more', 
   assert.equal(site.requests.length, 1, sent(site).join('\n'));
   assert.deepEqual(JSON.parse(app.saved.session).jar.cookies, []);
 });
+
+test('a series that opens with a Ukrainian voiceover costs one request more than its page', async t => {
+  const site = createSite(); t.after(() => site.close());
+  const app = createApp(site);
+  await app.call('status');
+  site.requests.length = 0;
+  const page = (await app.call('details', { url: site.address(220) })).result;
+  assert.equal(page.selectedTranslatorId, '1');
+  const ukrainian = page.translators.find(item => item.language === 'uk');
+  assert.deepEqual(ukrainian, { id: '358', name: 'HDrezka Studio', language: 'uk' });
+  assert.equal((await app.call('details', { url: site.address(220), translatorId: ukrainian.id })).result.selectedTranslatorId, '358');
+  // Asked for again, both come from what the service has.
+  await app.call('details', { url: site.address(220), translatorId: ukrainian.id });
+  assert.deepEqual(sent(site), ['GET /series/drama/220-title-220-2020.html', 'POST /ajax/get_cdn_series/ (get_episodes)']);
+});

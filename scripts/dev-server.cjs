@@ -1,6 +1,7 @@
 'use strict';
 const http = require('http');
 const fs = require('fs');
+const webPort = Number(process.env.WEB_PORT || 5173);
 
 function createDevServer({ dispatch, fixture, mediaFile }) {
   return http.createServer(async (req, res) => {
@@ -9,7 +10,7 @@ function createDevServer({ dispatch, fixture, mediaFile }) {
     const host = req.headers.host || '';
     if (!/^(127\.0\.0\.1|localhost):\d+$/.test(host)) { res.writeHead(403).end(); return; }
     const origin = req.headers.origin;
-    if (origin && ![`http://${host}`, 'http://127.0.0.1:5173', 'http://localhost:5173'].includes(origin)) { res.writeHead(403).end(); return; }
+    if (origin && ![`http://${host}`, `http://127.0.0.1:${webPort}`, `http://localhost:${webPort}`].includes(origin)) { res.writeHead(403).end(); return; }
     const url = new URL(req.url, `http://${host}`);
     const json = (status, data) => { res.writeHead(status, { 'Content-Type': 'application/json; charset=utf-8' }); res.end(JSON.stringify(data)); };
     if (req.method === 'GET' && url.pathname === '/api/health') { json(200, { mode: fixture ? 'fixture' : 'live' }); return; }

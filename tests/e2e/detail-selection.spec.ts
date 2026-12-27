@@ -1,8 +1,8 @@
+import { backend } from './servers'
 import { test, expect, type Page } from '@playwright/test'
 import { chooseTvOption } from './tv-select'
 import { closePlayer } from './close-player'
 
-const backend = 'http://127.0.0.1:5174'
 async function detail(page: Page) {
   await page.goto('/')
   await page.locator('[data-nav-id="nav-profile"]').click()
@@ -168,7 +168,7 @@ test('late subtitle metadata cannot overwrite a newer episode and a failed sourc
   const play = page.locator('[data-nav-id="detail-play"]')
   await play.click(); await started
   // A click cannot reach an episode while its video is being prepared, so this is a change from outside.
-  await page.locator('[data-nav-id="episode-1-2"]').evaluate((button: HTMLButtonElement) => { button.disabled = false; button.click() })
+  await page.evaluate(async () => { const { chooseEpisode } = await import('/src/features/details/details.ts' as string); chooseEpisode(2) })
   await expect(play).toBeEnabled()
   await play.click()
   await expect(page.getByRole('button', { name: 'Retry loading the video' })).toBeFocused()

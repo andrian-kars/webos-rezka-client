@@ -1,7 +1,7 @@
+import { backend } from './servers'
 import { expect, test, type Page } from '@playwright/test'
 import { chooseTvOption } from './tv-select'
 
-const backend = 'http://127.0.0.1:5174'
 const mirror = 'https://hdrezka-home.tv'
 const breaking = { id: '646', url: `${mirror}/series/thriller/646-vo-vse-tyazhkie-2008-latest.html`, title: 'Во все тяжкие', type: 'series', meta: '2008-2013, США, Триллеры', poster: 'https://site.test/646.jpg' }
 const spiders = { id: '2', url: `${mirror}/films/adventures/2-pauki-1919.html`, title: 'Пауки / Золотое море', type: 'movie', meta: '1919, Германия, Приключения', poster: 'https://site.test/2.jpg' }

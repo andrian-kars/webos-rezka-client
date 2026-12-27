@@ -88,9 +88,11 @@ try {
   near(await run('parseFloat(getComputedStyle(document.documentElement).fontSize)'), 24, .1, 'Font size')
   const poster = await box('.poster-card .poster-image')
   near(poster.height / poster.width, 1.5, .02, 'Poster shape')
+  const seeAll = await box('.see-all-tile')
+  near(seeAll.height / seeAll.width, 1.5, .02, 'Shape of the See all tile')
   assert.ok(await run("(() => { const button = document.querySelector('[data-nav-id=nav-home]'), label = button.querySelector('.nav-text'); return label.getBoundingClientRect().left - button.querySelector('svg').getBoundingClientRect().right })()") > 8, 'Space between a menu icon and its name')
   await run("document.querySelector('.poster-card').focus()"); await sleep(400)
-  assert.equal(await run("getComputedStyle(document.querySelector('.poster-card .poster-image'), '::after').opacity"), '1', 'A focused poster shows its ring')
+  assert.equal(await run("getComputedStyle(document.querySelector('.poster-card'), '::before').opacity"), '1', 'A focused poster shows its ring')
   await picture('home')
 
   const start = await focused()
@@ -117,13 +119,15 @@ try {
 
   await click('[data-nav-id=detail-play]'); await until("document.querySelector('.player')", 'the player'); await sleep(800)
   await picture('player')
-  await press('Escape'); await sleep(300); await press('Escape'); await sleep(300)
-  if (await run("!!document.querySelector('.player')")) await press('Escape')
+  for (let tries = 0; tries < 3 && await run("!!document.querySelector('.player')"); tries++) { await press('Escape'); await sleep(300) }
   await until("!document.querySelector('.player')", 'the player to close')
+  // A closed player that still listened would take these keys.
+  await run("document.querySelector('[data-nav-id=detail-play]').focus()"); await press('ArrowRight')
+  assert.equal(await focused(), 'detail-trailer', 'After the player the arrows move the focus again')
 
   await click('[data-nav-id=nav-search]'); await until("document.querySelector('#search-query')", 'Search'); await sleep(300)
   await gapBetween('#search-query', '[data-nav-id=search-submit]', 'x', 'Space next to the search box')
-  await run("(() => { const input = document.querySelector('#search-query'); input.value = 'тест'; input.dispatchEvent(new Event('input')) })()")
+  await run("(() => { const input = document.querySelector('#search-query'); Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(input, 'тест'); input.dispatchEvent(new Event('input', { bubbles: true })) })()")
   await until("document.querySelector('.search-suggestion')", 'suggestions'); await picture('search')
   await click('[data-nav-id=search-submit]'); await until("document.querySelector('.poster-grid .poster-card')", 'search results')
 

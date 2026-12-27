@@ -1,7 +1,7 @@
+import { backend } from './servers'
 import { expect, test, type Page } from '@playwright/test'
 import { closePlayer } from './close-player'
 
-const backend = 'http://127.0.0.1:5174'
 let methods: string[]
 test.beforeEach(async ({ page, request }) => {
   methods = []

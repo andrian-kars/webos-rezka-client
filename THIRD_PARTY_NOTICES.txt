@@ -8,8 +8,8 @@ The observed anti-bot proof-of-work protocol was checked against Anubis:
 https://github.com/TecharoHQ/anubis
 No Anubis server or media is bundled with this project.
 
-The web application uses Vue (MIT). The relevant license notices are retained
-in webos/licenses/. Runtime service dependencies retain their upstream license
+The web application uses React and Zustand (MIT). Their license notices are
+retained in webos/licenses/. Runtime service dependencies retain their upstream license
 files inside node_modules when the IPK is packaged.
 The ISC notice for boolbase is retained separately in
 webos/licenses/boolbase.txt because its npm archive omits a license file.

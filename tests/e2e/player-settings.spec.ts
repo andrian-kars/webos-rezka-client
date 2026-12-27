@@ -1,8 +1,8 @@
+import { backend } from './servers'
 import { expect, test, type Page } from '@playwright/test'
 import { chooseTvOption } from './tv-select'
 import { closePlayer } from './close-player'
 
-const backend = 'http://127.0.0.1:5174'
 test.beforeEach(async ({ page, request }) => {
   await request.post(backend + '/api/test/reset')
   await page.route('**/api/rpc', async route => {

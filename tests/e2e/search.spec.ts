@@ -1,7 +1,7 @@
+import { backend } from './servers'
 import { expect, test, type Page } from '@playwright/test'
 import { chooseTvOption } from './tv-select'
 
-const backend = 'http://127.0.0.1:5174'
 const card = (id: number, path: string, title: string, meta: string) => ({ id: String(id), title, meta, url: `https://hdrezka-home.tv/${path}/${id}-test.html`, type: path.startsWith('series') ? 'series' : 'movie' })
 const pages = [
   [card(1, 'films/action', 'Дюна', '2021, США, Боевики'), card(2, 'films/drama', 'Дюна старая', '1984, США, Драмы'), card(3, 'series/drama', 'Дюна: Пророчество', '2024 - ..., США, Драмы')],

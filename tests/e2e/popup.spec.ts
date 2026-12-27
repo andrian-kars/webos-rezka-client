@@ -1,3 +1,4 @@
+import { backend } from './servers'
 import { test, expect, type Page } from '@playwright/test'
 
 async function login(page: Page) {
@@ -11,7 +12,7 @@ async function login(page: Page) {
   await page.locator('[data-nav-id="nav-home"]').click()
   await expect(page.getByRole('heading', { name: 'What shall we watch today?' })).toBeVisible()
 }
-test.beforeEach(async ({ request }) => { await request.post('http://127.0.0.1:5174/api/test/reset') })
+test.beforeEach(async ({ request }) => { await request.post(`${backend}/api/test/reset`) })
 
 test('TV popup consumes Back, restores trigger focus, and can reopen to choose', async ({ page }) => {
   await login(page)

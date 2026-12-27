@@ -16,6 +16,8 @@ const list = (ids, next = '') => `<div class="b-content__inline_items">${ids.map
 const episodes = [1, 2, 3];
 const episodeList = `<div id="simple-episodes-list-1">${episodes.map(episode => `<li class="b-simple_episode__item" data-season_id="1" data-episode_id="${episode}">E${episode}</li>`).join('')}</div>`;
 const updates = `<div class="b-seriesupdate__block"><div class="b-seriesupdate__block_date">24 декабря 2026</div><ul><li class="b-seriesupdate__block_list_item"><a class="b-seriesupdate__block_list_link" href="/series/drama/100-title-100-2020.html">Title 100</a><span class="season">(1 сезон)</span><span class="cell-2">2 серия</span></li></ul></div>`;
+// Two voiceovers with one name: the flag tells which one is Ukrainian. Titles from 220 on have them.
+const ukrainian = '<li class="b-translator__item" title="HDrezka Studio" data-translator_id="111">HDrezka Studio</li><li class="b-translator__item" title="HDrezka Studio" data-translator_id="358">HDrezka Studio<img title="Украинский" alt="" src="https://static.hdrezka.ac/i/flags/ua.png"></li>';
 const refusal = '<html><head><title>Ошибка доступа (105)</title></head><body>x</body></html>';
 
 /** Start one at a time, and close it: it replaces the transport's only way to the network. */
@@ -29,7 +31,7 @@ function createSite({ idleMs = 1000 } = {}) {
   let favorites = numbers(500, 60).map(String);
   let blocked = false, handler, idle, active = 0, starts = 0;
 
-  const titlePage = id => wrap(`<input id="post_id" value="${id}"><input id="ctrl_favs" value="f"><div class="b-post__title"><h1>Title ${id}</h1></div><div class="b-post__description_text">D</div><table class="b-post__info"><tr><td>Год:</td><td>2020</td></tr></table><ul id="translators-list"><li class="b-translator__item active" data-translator_id="1">One</li><li class="b-translator__item" data-translator_id="2">Two</li></ul><li class="b-simple_season__item" data-tab_id="1">S1</li>${episodeList}<table class="b-post__schedule_table">${episodes.map(episode => `<tr><td class="td-1" data-id="${id}${episode}">1 сезон ${episode} серия</td><td class="td-2"><b>n</b></td><td class="td-3"><i class="watch-episode-action${watched.has(`${id}${episode}`) ? ' watched' : ''}" data-id="${id}${episode}"></i></td></tr>`).join('')}</table><script>sof.tv.initCDNSeriesEvents(${id}, 1, 1, 1, {});</script>`)
+  const titlePage = id => wrap(`<input id="post_id" value="${id}"><input id="ctrl_favs" value="f"><div class="b-post__title"><h1>Title ${id}</h1></div><div class="b-post__description_text">D</div><table class="b-post__info"><tr><td>Год:</td><td>2020</td></tr></table><ul id="translators-list"><li class="b-translator__item active" data-translator_id="1">One</li><li class="b-translator__item" data-translator_id="2">Two</li>${Number(id) >= 220 ? ukrainian : ''}</ul><li class="b-simple_season__item" data-tab_id="1">S1</li>${episodeList}<table class="b-post__schedule_table">${episodes.map(episode => `<tr><td class="td-1" data-id="${id}${episode}">1 сезон ${episode} серия</td><td class="td-2"><b>n</b></td><td class="td-3"><i class="watch-episode-action${watched.has(`${id}${episode}`) ? ' watched' : ''}" data-id="${id}${episode}"></i></td></tr>`).join('')}</table><script>sof.tv.initCDNSeriesEvents(${id}, 1, 1, 1, {});</script>`)
     .replace('</head>', '<meta property="og:type" content="video.tv_series"></head>');
 
   function answer(url, method, form) {

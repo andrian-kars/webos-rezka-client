@@ -1,11 +1,11 @@
+import { backend, site } from './servers'
 import { expect, test, type Page } from '@playwright/test'
 import { chooseTvOption } from './tv-select'
 
-const backend = 'http://127.0.0.1:5174'
 test.beforeEach(async ({ request }) => { await request.post(backend + '/api/test/reset') })
 const reply = (result: unknown) => ({ json: { returnValue: true, result } })
 const film = (id: number, extra: Record<string, unknown> = {}) => ({ id: String(id), title: `Film ${id}`, url: `https://hdrezka-home.tv/films/drama/${id}-x.html`, type: 'movie', ...extra })
-const poster = (id: number) => `http://127.0.0.1:5173/test-poster/${id}.svg`
+const poster = (id: number) => `${site}/test-poster/${id}.svg`
 /** Serves the given films in the Films catalog, and simple posters for them. */
 async function catalog(page: Page, items: unknown[]) {
   await page.route('**/test-poster/**', route => route.fulfill({ contentType: 'image/svg+xml', body: '<svg xmlns="http://www.w3.org/2000/svg" width="30" height="45"><rect width="30" height="45" fill="#c0392b"/></svg>' }))
@@ -109,12 +109,11 @@ test('on Home the row in focus always comes to the same place', async ({ page })
   await expect.poll(top).toBe(32)
   await page.keyboard.press('ArrowDown')
   await expect.poll(top).toBe(32)
-  // Up stops at the row's See all, and then at the row above.
-  await page.keyboard.press('ArrowUp'); await page.keyboard.press('ArrowUp')
+  await page.keyboard.press('ArrowUp')
   await expect(page.locator('[data-nav-id^="popular-"]:focus')).toHaveCount(1)
   await expect.poll(top).toBe(32)
   // The first row brings the page back to its top.
-  await page.keyboard.press('ArrowUp'); await page.keyboard.press('ArrowUp')
+  await page.keyboard.press('ArrowUp')
   await expect(page.locator('[data-nav-id^="new-"]:focus')).toHaveCount(1)
   await expect.poll(() => page.locator('.content-area').evaluate(element => element.scrollTop)).toBe(0)
 })

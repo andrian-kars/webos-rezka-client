@@ -1,6 +1,6 @@
+import { backend } from './servers'
 import { test, expect } from '@playwright/test'
 
-const backend = 'http://127.0.0.1:5174'
 const guestHistoryKey = 'rezka.search-history.https%3A%2F%2Fhdrezka-home.tv.guest'
 test.beforeEach(async ({ request }) => { await request.post(backend + '/api/test/reset') })
 

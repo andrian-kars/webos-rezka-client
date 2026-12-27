@@ -350,7 +350,7 @@ test('unusable or unsafe sessions from the app are ignored', () => {
 
 test('the app offers exactly the mirrors the service allows', () => {
   const { DEFAULT_HOSTS } = require('../service/transport.cjs');
-  assert.deepEqual(require('../src/mirrors.json').map(item => item.host), DEFAULT_HOSTS);
+  assert.deepEqual(require('../src/data/mirrors.json').map(item => item.host), DEFAULT_HOSTS);
   for (const host of DEFAULT_HOSTS) assert.equal(new RezkaTransport({ mirror: `https://${host}` }).mirror, `https://${host}`);
 });
 

@@ -1,6 +1,6 @@
+import { backend } from './servers'
 import { expect, test } from '@playwright/test'
 
-const backend = 'http://127.0.0.1:5174'
 test.beforeEach(async ({ request }) => { await request.post(backend + '/api/test/reset') })
 
 test('the app keeps the TV service data and returns it when the service restarts', async ({ page }) => {
